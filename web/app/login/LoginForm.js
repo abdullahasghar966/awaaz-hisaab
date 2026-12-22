@@ -1,9 +1,7 @@
 'use client';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 
 export default function LoginForm() {
-  const router = useRouter();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
@@ -11,7 +9,7 @@ export default function LoginForm() {
     e.preventDefault();
     setError('');
     const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
-    if (res.ok) router.push('/dashboard');
+    if (res.ok) window.location.assign('/dashboard');
     else setError((await res.json().catch(() => ({}))).error ?? 'Login failed');
   }
 
