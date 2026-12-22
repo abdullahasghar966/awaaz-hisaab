@@ -5,6 +5,8 @@ Read this whole document before writing code. Implement exactly what it says. If
 
 ---
 
+> **Assignment 03 additions** (inventory, stock movements, per-unit rates, clarifying questions, Saraiki/Balochi/Hindi, user-chosen reply language, voice replies via TTS) are documented in [`ASSIGNMENT3.md`](ASSIGNMENT3.md). The sections below describe the base system; where they differ, `ASSIGNMENT3.md` and the code win.
+
 ## 1. Overview
 
 Business owners in Pakistan send WhatsApp voice notes or text in Urdu, Roman Urdu, Punjabi, Pashto, Sindhi or English. The backend:

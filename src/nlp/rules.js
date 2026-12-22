@@ -3,11 +3,14 @@ import { normalizeText, tokenize, titleCase } from '../utils/text.js';
 import { extractPhone } from '../utils/phone.js';
 import { addDays, todayLocal } from '../utils/time.js';
 import { detectLanguage } from '../lang/detect.js';
+import { DEVANAGARI_RE, transliterateDevanagari } from '../lang/translit.js';
+import { convertQty } from '../utils/units.js';
 import {
-  INTENT_PHRASES, PARTICLE_SETS, STOPWORD_SET, DAY_SETS, CATEGORY_PHRASES,
+  INTENT_PHRASES, PARTICLE_SETS, STOPWORD_SET, DAY_SETS, CATEGORY_PHRASES, ITEM_KEY_MAP, LANGUAGE_NAME_MAP,
+  canonicalItemKey,
 } from './lexicon.js';
-import { extractAmount, extractNumbers, extractQuantity } from './numbers.js';
-import { normalizeIntentResult, validateIntent, emptyEntities } from './schema.js';
+import { extractAmount, extractNumbers, extractQuantity, extractRate } from './numbers.js';
+import { normalizeIntentResult, validateIntent, emptyEntities, priceInUnit } from './schema.js';
 
 // ---- token helpers ----
 
@@ -46,13 +49,23 @@ const BANK_WORDS = new Set(['bank', 'online', 'easypaisa', 'jazzcash', 'cheque']
 const TASK_MARKERS = new Set(['task', 'kaam', 'kam', 'کام', 'number', 'no', '#', 'نمبر']);
 const TAK = new Set(['tak', 'تک']);
 
+const STOCK_INTENTS = new Set(['add_stock', 'remove_stock', 'set_stock']);
+const rangeOfRate = (text) => {
+  const r = extractRate(text);
+  return r ? { from: r.from, to: r.to } : null;
+};
+// "stock batao" names no item; "cement ka stock" does. Only a real content word counts.
+function itemOfStrict(tokens) {
+  return tokens.find((t) => isNameToken(t) && !TASK_MARKERS.has(t)) ?? null;
+}
+
 const MONEY_INTENTS = new Set(['record_sale', 'record_purchase', 'record_expense', 'payment_received', 'payment_made',
   'credit_given', 'credit_taken']);
 
 // ---- quickMatch ----
 
 export function quickMatch(text) {
-  const tokens = tokenize(String(text ?? ''));
+  const tokens = tokenize(transliterateDevanagari(String(text ?? '')));
   if (tokens.length === 0 || tokens.length > 3) return null;
   let intent = null;
   if (coveredBy(tokens, 'confirm')) intent = 'confirm';
@@ -160,6 +173,47 @@ function taskDescriptionOf(text) {
   return kept || null;
 }
 
+// Item named in a message without a quantity ("cheeni kitni bachi hai", "cheeni ka rate 180 hai").
+// Known products first (any spelling of the same product), then common goods, then the first content word.
+export function itemOf(tokens, knownItems = []) {
+  const keys = new Map((knownItems ?? []).map((n) => [canonicalItemKey(n), n]));
+  for (let i = 0; i < tokens.length; i++) {
+    for (const len of [2, 1]) {
+      const phrase = tokens.slice(i, i + len).join(' ');
+      if (tokens.length < i + len) continue;
+      const key = canonicalItemKey(phrase);
+      if (keys.has(key) && (len === 1 || ITEM_KEY_MAP.has(phrase))) return keys.get(key);
+    }
+  }
+  for (const t of tokens) if (ITEM_KEY_MAP.has(t)) return t;
+  return tokens.find((t) => isNameToken(t) && !TASK_MARKERS.has(t)) ?? null;
+}
+
+// A known product or common good named in the text, never a guessed word.
+function knownItemOnly(tokens, knownItems) {
+  const keys = new Map((knownItems ?? []).map((n) => [canonicalItemKey(n), n]));
+  for (const t of tokens) {
+    const key = canonicalItemKey(t);
+    if (keys.has(key)) return keys.get(key);
+  }
+  return tokens.find((t) => ITEM_KEY_MAP.has(t)) ?? null;
+}
+
+function mentionsKnownItem(tokens, knownItems) {
+  if (!knownItems?.length) return false;
+  const keys = new Set(knownItems.map((n) => canonicalItemKey(n)));
+  return tokens.some((t) => keys.has(canonicalItemKey(t)));
+}
+
+function languageNameOf(tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const two = `${tokens[i]} ${tokens[i + 1] ?? ''}`;
+    if (LANGUAGE_NAME_MAP.has(two)) return LANGUAGE_NAME_MAP.get(two);
+    if (LANGUAGE_NAME_MAP.has(tokens[i])) return LANGUAGE_NAME_MAP.get(tokens[i]);
+  }
+  return null;
+}
+
 // ---- decision tree ----
 
 function decide(tokens, text, ctx) {
@@ -174,11 +228,28 @@ function decide(tokens, text, ctx) {
   if (tokens.length <= 4 && has(tokens, 'help')) return ['help', 0.9];
   if (has(tokens, 'staff') && phone) return ['add_staff', 0.9];
   if (has(tokens, 'taskGive') || (task && anyIn(tokens, DATIVE) && !query)) return ['assign_task', 0.9];
+
+  // Assignment 3: reply language, prices and stock changes.
+  if (has(tokens, 'language') && languageNameOf(tokens)) return ['set_language', 0.9];
+  const sold = has(tokens, 'sale');
+  const bought = has(tokens, 'purchase');
+  if (!query && !sold && !bought && has(tokens, 'price') && extractAmount(text) !== null) return ['set_price', 0.9];
+  const qty = extractQuantity(text);
+  if (!query && qty && !sold && !bought) {
+    const stockWord = has(tokens, 'stock');
+    const add = has(tokens, 'stockAdd');
+    const remove = has(tokens, 'stockRemove');
+    if (remove && (stockWord || !add)) return ['remove_stock', 0.9];
+    if (add && (stockWord || extractAmount(text, { skip: rangeOfRate(text) }) === null)) return ['add_stock', 0.9];
+    if (stockWord) return ['set_stock', 0.85];
+  }
   if (task && taskDone) return ['complete_task', 0.9];
   if (taskDone && tokens.length <= 4) return ['complete_task', 0.9];
   if (task && query) return ['list_tasks', 0.9];
 
   if (query) {
+    if (has(tokens, 'stock') || has(tokens, 'price') || mentionsKnownItem(tokens, ctx.knownItems)) return ['stock_query', 0.9];
+    if (has(tokens, 'dues')) return ['dues_list', 0.9];
     const ledger = has(tokens, 'ledgerWords');
     const hasGenitiveUdhaar = anyIn(tokens, GENITIVE) && udhaar;
     if (ledger || hasGenitiveUdhaar) {
@@ -207,11 +278,34 @@ function buildEntities(intent, text, tokens, ctx, today) {
   const e = emptyEntities();
   const known = { contacts: ctx.knownContacts ?? [], staff: ctx.knownStaff ?? [] };
 
-  if (MONEY_INTENTS.has(intent)) e.amount = extractAmount(text);
-  if (intent === 'record_sale' || intent === 'record_purchase') {
-    const q = extractQuantity(text);
+  const rate = intent === 'record_sale' || intent === 'record_purchase' || STOCK_INTENTS.has(intent) || intent === 'set_price'
+    ? extractRate(text) : null;
+  const skip = rate ? { from: rate.from, to: rate.to } : null;
+  if (MONEY_INTENTS.has(intent)) e.amount = extractAmount(text, { skip });
+  if (intent === 'record_sale' || intent === 'record_purchase' || STOCK_INTENTS.has(intent)) {
+    const q = extractQuantity(text, { skip });
     if (q) { e.quantity = q.quantity; e.unit = q.unit; e.item = q.item; }
+    // Only guess an item from loose words for stock commands; a sale like "Ahmed ko 8000 ka maal becha" has none.
+    if (!e.item && (STOCK_INTENTS.has(intent) || rate)) e.item = itemOf(tokens, ctx.knownItems);
+    else if (!e.item) e.item = knownItemOnly(tokens, ctx.knownItems);
+    if (rate) {
+      if (e.quantity !== null) {
+        // Rate per kilo, quantity in maund (or the other way round): express the price per the quantity's unit.
+        if (convertQty(1, e.unit, rate.unit) !== null) e.unitPrice = priceInUnit(rate.value, rate.unit, e.unit);
+      } else {
+        e.unitPrice = rate.value;
+        e.unit = rate.unit;
+      }
+    }
   }
+  if (intent === 'set_price') {
+    e.item = itemOf(tokens, ctx.knownItems);
+    e.unitPrice = rate ? rate.value : extractAmount(text);
+    e.unit = rate ? rate.unit : null;
+  }
+  if (intent === 'stock_query') e.item = has(tokens, 'stock') && !mentionsKnownItem(tokens, ctx.knownItems)
+    && !tokens.some((t) => ITEM_KEY_MAP.has(t)) ? itemOfStrict(tokens) : itemOf(tokens, ctx.knownItems);
+  if (intent === 'set_language') e.replyLanguage = languageNameOf(tokens);
 
   if (MONEY_INTENTS.has(intent)) {
     // NOTE: credit_given/credit_taken are already udhaar by definition, so they carry no paymentMode.
@@ -261,10 +355,12 @@ function buildEntities(intent, text, tokens, ctx, today) {
 }
 
 export function parseWithRules(text, ctx = {}) {
-  const raw = String(text ?? '');
+  const original = String(text ?? '');
+  // Hindi (Devanagari) is transliterated to Roman so the Roman Urdu lexicon applies; replies stay in Hindi.
+  const raw = DEVANAGARI_RE.test(original) ? transliterateDevanagari(original) : original;
   const today = ctx.today ?? todayLocal('Asia/Karachi');
   const tokens = tokenize(raw);
-  const language = detectLanguage(raw);
+  const language = detectLanguage(original);
   const quick = quickMatch(raw);
   if (quick) return quick;
 

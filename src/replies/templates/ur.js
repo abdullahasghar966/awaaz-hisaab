@@ -9,7 +9,8 @@ export default {
     const who = h.present(d.contactName)
       ? ` - ${d.contactName}${d.paymentMode === 'credit' ? ' (ادھار)' : ''}`
       : '';
-    return `فروخت درج ہو گئی: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${who}۔ اندراج نمبر ${d.txnNo}۔${balTail(d, h)}`;
+    const stock = h.stockLine(d.stock, 'ur');
+    return `فروخت درج ہو گئی: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${h.rateText(d, 'ur')}${who}۔ اندراج نمبر ${d.txnNo}۔${balTail(d, h)}${stock ? ` ${stock}` : ''}`;
   },
 
   purchase_recorded: (d, h) => {
@@ -17,7 +18,8 @@ export default {
     const who = h.present(d.contactName)
       ? ` - ${d.contactName}${d.paymentMode === 'credit' ? ' (ادھار)' : ''}`
       : '';
-    return `خریداری درج: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${who}۔ اندراج نمبر ${d.txnNo}۔${balTail(d, h)}`;
+    const stock = h.stockLine(d.stock, 'ur');
+    return `خریداری درج: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${h.rateText(d, 'ur')}${who}۔ اندراج نمبر ${d.txnNo}۔${balTail(d, h)}${stock ? ` ${stock}` : ''}`;
   },
 
   expense_recorded: (d, h) =>
@@ -84,6 +86,7 @@ export default {
       `منافع (اندازاً): ${h.formatRs(d.net)}`,
       `گلہ (کیش): ${h.formatRs(d.cashBalance)}`,
       `کل اندراج: ${d.txnCount}`,
+      ...(d.lowStock?.length ? [`سٹاک کم: ${d.lowStock.map((p) => `${p.item} (${h.qty(p.stock, p.unit, 'ur')})`).join('، ')}`] : []),
     ].join('\n');
   },
 
@@ -108,6 +111,10 @@ export default {
       '- "علی کو کل تک سیمنٹ پہنچانے کا کام دو"',
       '- "آج کی سیل بتاؤ" / "بیلنس بتاؤ" / "احمد کا حساب بتاؤ"',
       '- "آخری اندراج غلط ہے"',
+      '- "10 کلو چینی 180 روپے کلو بیچی"',
+      '- "چینی 50 کلو سٹاک میں ڈالو" / "چینی کتنی بچی ہے" / "سٹاک بتاؤ"',
+      '- "ادھار کی فہرست بتاؤ"',
+      '- "میری زبان سرائیکی ہے" (جواب کی زبان)',
     ].join('\n'),
 
   confirm_request: (d, h) => {
@@ -123,7 +130,7 @@ export default {
   nothing_to_confirm: () => 'تصدیق کے لیے کوئی اندراج باقی نہیں۔',
 
   missing_info: (d, h) =>
-    `${h.intentLabel(d.intent, 'ur')} کے لیے یہ بتائیں: ${(d.missing ?? []).map((f) => h.missingLabel(f, 'ur')).join('، ')}۔ دوبارہ پورا جملہ بھیجیں۔`,
+    `${h.intentLabel(d.intent, 'ur')}${h.present(d.item) ? ` (${h.itemPhrase(d)})` : ''} کے لیے بس یہ بتائیں: ${h.missingFields(d).map((f) => h.missingLabel(f, 'ur')).join('، ')}۔ منسوخ کرنے کے لیے "نہیں" کہیں۔`,
 
   not_found_contact: (d) => `"${d.name}" نام کا کوئی کھاتہ نہیں ملا۔`,
 
@@ -150,6 +157,36 @@ export default {
   stt_not_configured: () => 'وائس نوٹ ابھی سمجھ نہیں سکتے: اسپیچ ٹو ٹیکسٹ سیٹ نہیں ہے۔ میسج لکھ کر بھیجیں۔',
 
   unsupported_message: () => 'صرف وائس نوٹ یا ٹیکسٹ میسج بھیجیں۔',
+
+  // ---- Assignment 3: inventory, prices, dues, language ----
+  stock_updated: (d, h) => {
+    const verb = { add: 'میں اضافہ', remove: 'میں کمی', set: 'اپڈیٹ' }[d.mode] ?? 'اپڈیٹ';
+    const price = h.present(d.salePrice) ? ` بیچنے کا ریٹ ${h.formatRs(d.salePrice)}${h.present(d.unit) ? ` فی ${h.unitLabel(d.unit, 'ur')}` : ''}۔` : '';
+    return `سٹاک ${verb}: ${d.item}${d.mode === 'set' ? '' : ` ${h.qty(d.moved, d.unit, 'ur')}`}۔ ${h.stockLine(d, 'ur')}${price}`;
+  },
+  price_set: (d, h) => `${d.item} کا ریٹ درج: ${h.formatRs(d.price)}${h.present(d.unit) ? ` فی ${h.unitLabel(d.unit, 'ur')}` : ''}۔`,
+  stock_item: (d, h) => {
+    const price = h.present(d.salePrice) ? ` ریٹ: ${h.formatRs(d.salePrice)}${h.present(d.unit) ? ` فی ${h.unitLabel(d.unit, 'ur')}` : ''}۔` : '';
+    return `${h.stockLine(d, 'ur')}${price}`;
+  },
+  stock_list: (d, h) => {
+    const items = d.items ?? [];
+    if (items.length === 0) return 'ابھی کوئی سٹاک درج نہیں۔ ایسے بولیں: "چینی 50 کلو سٹاک میں ڈالو"۔';
+    return ['سٹاک:', ...items.map((p) => `- ${p.item}: ${h.qty(p.stock, p.unit, 'ur')}${p.low ? ' (کم ہے)' : ''}`)].join('\n');
+  },
+  not_found_item: (d) => `"${d.item}" کا کوئی سٹاک درج نہیں۔`,
+  dues_list: (d, h) => {
+    const r = d.receivable ?? [];
+    const p = d.payable ?? [];
+    if (!r.length && !p.length) return 'کسی کا کوئی ادھار باقی نہیں۔';
+    const lines = [];
+    if (r.length) lines.push('لوگوں نے آپ کو دینے ہیں:', ...r.map((c) => `- ${c.name}: ${h.formatRs(c.balance)}`));
+    if (p.length) lines.push('آپ نے دینے ہیں:', ...p.map((c) => `- ${c.name}: ${h.formatRs(c.balance)}`));
+    return lines.join('\n');
+  },
+  language_set: (d, h) => `ٹھیک ہے، اب جواب ${h.languageName(d.language, 'ur')} میں ملیں گے۔`,
+  unit_mismatch: (d, h) =>
+    `${d.item} کا سٹاک ${h.unitLabel(d.productUnit, 'ur') || 'کسی اور یونٹ'} میں ہے، ${h.unitLabel(d.unit, 'ur') || 'اس یونٹ'} میں نہیں۔ دوبارہ بتائیں۔`,
 };
 
 function balTail(d, h) {

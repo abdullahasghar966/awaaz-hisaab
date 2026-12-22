@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   name_norm     TEXT NOT NULL,                     -- normalizeText(name)
   role          TEXT NOT NULL CHECK (role IN ('owner','staff')),
   language      TEXT NOT NULL DEFAULT 'roman-ur',  -- last detected reply language
+  preferred_language TEXT,                         -- reply language the user asked for (wins over detection)
   active        INTEGER NOT NULL DEFAULT 1,
   created_at    TEXT NOT NULL
 );
@@ -119,4 +120,49 @@ CREATE TABLE IF NOT EXISTS pending_confirmations (
   source_message_id INTEGER REFERENCES messages(id),
   created_at   TEXT NOT NULL,
   expires_at   TEXT NOT NULL
+);
+
+-- Inventory (Assignment 3): one row per product, stock kept in the product's own unit.
+CREATE TABLE IF NOT EXISTS products (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id      INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  name             TEXT NOT NULL,                  -- display name, as first spoken
+  item_key         TEXT NOT NULL,                  -- canonical key (synonyms collapse: cheeni = chini = sugar = چینی)
+  unit             TEXT,                           -- canonical unit (kg, bori, piece...) or NULL
+  stock_qty        REAL NOT NULL DEFAULT 0,
+  sale_price_paisa INTEGER,                        -- per unit, last known
+  cost_price_paisa INTEGER,                        -- per unit, last known
+  low_stock_qty    REAL,                           -- warn at or below this (NULL = warn only at 0)
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  UNIQUE (business_id, item_key)
+);
+
+-- Every stock change, so stock can be audited and an undone sale/purchase can be reversed.
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id       INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  product_id        INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  transaction_id    INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+  delta             REAL NOT NULL,
+  reason            TEXT NOT NULL CHECK (reason IN ('sale','purchase','add','set','remove','void')),
+  balance_after     REAL NOT NULL,
+  created_by        INTEGER REFERENCES users(id),
+  source_message_id INTEGER REFERENCES messages(id),
+  created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sm_txn ON stock_movements(transaction_id);
+CREATE INDEX IF NOT EXISTS ix_sm_product ON stock_movements(business_id, product_id, id);
+
+-- A half-understood instruction waiting for the missing detail ("kitne ki becha?").
+CREATE TABLE IF NOT EXISTS pending_clarifications (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id       INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  user_id           INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  intent_json       TEXT NOT NULL,
+  missing_json      TEXT NOT NULL,
+  attempts          INTEGER NOT NULL DEFAULT 1,
+  source_message_id INTEGER REFERENCES messages(id),
+  created_at        TEXT NOT NULL,
+  expires_at        TEXT NOT NULL
 );

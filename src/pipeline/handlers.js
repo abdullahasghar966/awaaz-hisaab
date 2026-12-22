@@ -4,6 +4,7 @@ import { WRITE_INTENTS } from '../nlp/schema.js';
 
 export const STAFF_ALLOWED = new Set([
   'record_sale', 'record_expense', 'payment_received', 'complete_task', 'list_tasks', 'help', 'confirm', 'cancel', 'unknown',
+  'stock_query', 'set_language',
 ]);
 
 export function isAllowed(role, intent) {
@@ -19,7 +20,7 @@ export function needsConfirmation(intentResult, confirmCfg) {
 }
 
 export function createHandlers({ services }) {
-  const { businesses, contacts, ledger, tasks, reports } = services;
+  const { businesses, contacts, ledger, tasks, reports, inventory } = services;
 
   // Shared reply shape for the money-moving intents.
   function txnReply(key, r, e) {
@@ -34,9 +35,13 @@ export function createHandlers({ services }) {
         unit: e.unit ?? null,
         txnNo: r.txnNo,
         contactBalance: r.contactBalance,
+        unitPrice: e.unitPrice ?? null,
+        stock: r.stock ?? null,
       },
     };
   }
+
+  const STOCK_MODES = { add_stock: 'add', remove_stock: 'remove', set_stock: 'set' };
 
   async function run(result, { user, sourceMessageId = null }) {
     const e = result.entities ?? {};
@@ -44,12 +49,12 @@ export function createHandlers({ services }) {
 
     switch (result.intent) {
       case 'record_sale':
-        return txnReply('sale_recorded', ledger.recordSale(ctx, {
+        return txnReply('sale_recorded', inventory.recordSale(ctx, {
           amount: e.amount, contactName: e.contactName, paymentMode: e.paymentMode ?? 'cash',
           item: e.item, quantity: e.quantity, unit: e.unit, note: e.note,
         }), e);
       case 'record_purchase':
-        return txnReply('purchase_recorded', ledger.recordPurchase(ctx, {
+        return txnReply('purchase_recorded', inventory.recordPurchase(ctx, {
           amount: e.amount, contactName: e.contactName, paymentMode: e.paymentMode ?? 'cash',
           item: e.item, quantity: e.quantity, unit: e.unit, note: e.note,
         }), e);
@@ -139,8 +144,56 @@ export function createHandlers({ services }) {
         };
       }
 
-      case 'daily_summary':
-        return { key: 'daily_summary', data: reports.summary(user.businessId, e.period ?? 'today') };
+      case 'add_stock':
+      case 'remove_stock':
+      case 'set_stock': {
+        const r = inventory.adjustStock(ctx, {
+          item: e.item, quantity: e.quantity, unit: e.unit, mode: STOCK_MODES[result.intent], salePrice: e.unitPrice,
+        });
+        return { key: 'stock_updated', data: r };
+      }
+
+      case 'set_price': {
+        const r = inventory.setPrice(ctx, { item: e.item, price: e.unitPrice, unit: e.unit });
+        return { key: 'price_set', data: r };
+      }
+
+      case 'stock_query': {
+        if (e.item) {
+          const p = inventory.find(user.businessId, e.item);
+          if (!p) return { key: 'not_found_item', data: { item: e.item } };
+          return {
+            key: 'stock_item',
+            data: { item: p.name, unit: p.unit, stock: p.stock, low: p.low, salePrice: p.salePrice, costPrice: p.costPrice },
+          };
+        }
+        const items = inventory.list(user.businessId).map((p) => ({
+          item: p.name, unit: p.unit, stock: p.stock, low: p.low, salePrice: p.salePrice,
+        }));
+        return { key: 'stock_list', data: { items } };
+      }
+
+      case 'dues_list': {
+        const all = ledger.listContactBalances(user.businessId);
+        return {
+          key: 'dues_list',
+          data: {
+            receivable: all.filter((c) => c.balance > 0).map((c) => ({ name: c.name, balance: c.balance })),
+            payable: all.filter((c) => c.balance < 0).map((c) => ({ name: c.name, balance: -c.balance })),
+          },
+        };
+      }
+
+      case 'set_language':
+        businesses.setPreferredLanguage(user.id, e.replyLanguage);
+        // The confirmation itself is already in the new language.
+        return { key: 'language_set', data: { language: e.replyLanguage }, lang: e.replyLanguage };
+
+      case 'daily_summary': {
+        const data = reports.summary(user.businessId, e.period ?? 'today');
+        data.lowStock = inventory.list(user.businessId).filter((p) => p.low).map((p) => ({ item: p.name, stock: p.stock, unit: p.unit }));
+        return { key: 'daily_summary', data };
+      }
       case 'balance_query':
         return { key: 'balance', data: ledger.getBalances(user.businessId) };
 
@@ -154,7 +207,7 @@ export function createHandlers({ services }) {
       }
 
       case 'undo_last': {
-        const r = ledger.voidLastTransaction(ctx);
+        const r = inventory.undoLast(ctx);
         return { key: 'undo_done', data: { txnNo: r.txnNo, type: r.type, amount: r.amount } };
       }
 
@@ -178,6 +231,9 @@ export function createHandlers({ services }) {
         case 'NOTHING_TO_UNDO': return { key: 'nothing_to_undo', data: {} };
         case 'PHONE_TAKEN': return { key: 'phone_taken', data: { phone: e.staffPhone ?? err.details?.phone ?? null } };
         case 'FORBIDDEN': return { key: 'permission_denied', data: {} };
+        case 'UNIT_MISMATCH': return { key: 'unit_mismatch', data: err.details ?? {} };
+        case 'ITEM_REQUIRED': return { key: 'missing_info', data: { intent: result.intent, missing: ['item'] } };
+        case 'INVALID_QUANTITY': return { key: 'missing_info', data: { intent: result.intent, missing: ['quantity'] } };
         default: throw err;
       }
     }

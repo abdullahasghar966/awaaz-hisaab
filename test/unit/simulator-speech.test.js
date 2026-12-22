@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STT_LANGUAGES,
+  STT_LANGUAGES, pickVoice,
   STT_WAIT_MS,
   createSpeechSession,
   readSavedLanguage,
@@ -32,8 +32,17 @@ function fakeCtor({ endOnStop = true } = {}) {
 
 const result = (transcript, isFinal) => Object.assign([{ transcript }], { isFinal });
 
-test('STT_LANGUAGES lists the five languages with Urdu first', () => {
-  assert.deepEqual(STT_LANGUAGES.map((l) => l.code), ['ur-PK', 'en-US', 'pa-Guru-IN', 'ps-AF', 'sd-IN']);
+test('STT_LANGUAGES lists the six languages with Urdu first', () => {
+  assert.deepEqual(STT_LANGUAGES.map((l) => l.code), ['ur-PK', 'en-US', 'pa-Guru-IN', 'ps-AF', 'sd-IN', 'hi-IN']);
+});
+
+test('pickVoice: exact tag, then same base language, then the fallback chain', () => {
+  const voices = [{ lang: 'en-US' }, { lang: 'hi-IN' }, { lang: 'ur-IN' }];
+  assert.equal(pickVoice(voices, 'ur').lang, 'ur-IN');
+  assert.equal(pickVoice(voices, 'skr').lang, 'ur-IN');
+  assert.equal(pickVoice(voices, 'hi').lang, 'hi-IN');
+  assert.equal(pickVoice(voices, 'roman-ur').lang, 'hi-IN');
+  assert.equal(pickVoice([], 'ur'), null);
 });
 
 test('speechRecognitionCtor prefers the standard name, then the webkit prefix, else null', () => {

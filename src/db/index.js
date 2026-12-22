@@ -16,7 +16,14 @@ export function openDatabase(path = ':memory:') {
   db.exec('PRAGMA foreign_keys = ON;');
   if (!inMemory) db.exec('PRAGMA journal_mode = WAL;');
   db.exec(readFileSync(SCHEMA_PATH, 'utf8'));
+  migrate(db);
   return db;
+}
+
+// Columns added after the first release. CREATE TABLE IF NOT EXISTS does not add them to an existing database.
+function migrate(db) {
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('preferred_language')) db.exec('ALTER TABLE users ADD COLUMN preferred_language TEXT');
 }
 
 export function withTransaction(db, fn) {

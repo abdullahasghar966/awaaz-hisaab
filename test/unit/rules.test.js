@@ -106,7 +106,7 @@ test('confidence levels', () => {
 
 test('entities object always has every field', () => {
   const r = parseWithRules('aaj 5000 ki sale hui', ctx);
-  assert.equal(Object.keys(r.entities).length, 14);
+  assert.equal(Object.keys(r.entities).length, 16);
   assert.equal(r.language, 'roman-ur');
 });
 

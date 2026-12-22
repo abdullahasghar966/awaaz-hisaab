@@ -51,6 +51,30 @@ function createMetaClient(waConfig, { fetchImpl, logger }) {
       }
     },
 
+    // Voice reply: upload the audio, then send it as an audio message. Never throws.
+    async sendAudio(to, buffer, mimeType = 'audio/ogg') {
+      try {
+        const form = new FormData();
+        form.append('messaging_product', 'whatsapp');
+        form.append('type', mimeType);
+        form.append('file', new Blob([buffer], { type: mimeType }), mimeType === 'audio/ogg' ? 'reply.ogg' : 'reply.mp3');
+        const up = await fetchImpl(`${base}/${waConfig.phoneNumberId}/media`, { method: 'POST', headers: auth, body: form });
+        if (!up.ok) return { ok: false, messageId: null, error: `WA_MEDIA_UPLOAD_${up.status}` };
+        const { id } = await up.json();
+        const res = await fetchImpl(`${base}/${waConfig.phoneNumberId}/messages`, {
+          method: 'POST',
+          headers: { ...auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'audio', audio: { id } }),
+        });
+        if (!res.ok) return { ok: false, messageId: null, error: `WA_HTTP_${res.status}` };
+        const json = await res.json();
+        return { ok: true, messageId: json.messages?.[0]?.id ?? null };
+      } catch (err) {
+        logger?.error('whatsapp audio send error', { message: err.message });
+        return { ok: false, messageId: null, error: err.message };
+      }
+    },
+
     // Two steps: resolve the media URL, then download the bytes. Errors propagate to the caller.
     async downloadMedia(mediaId) {
       const metaRes = await fetchImpl(`${base}/${encodeURIComponent(mediaId)}`, { headers: auth });
@@ -81,6 +105,13 @@ function createMockWhatsApp({ logger, clock }) {
       const at = (clock ? clock.now() : new Date()).toISOString();
       outbox.push({ to, body: String(body ?? ''), at });
       logger?.debug('mock whatsapp send', { to });
+      return { ok: true, messageId: 'mock-' + counter };
+    },
+
+    async sendAudio(to, buffer, mimeType = 'audio/ogg') {
+      counter += 1;
+      const at = (clock ? clock.now() : new Date()).toISOString();
+      outbox.push({ to, audio: { bytes: buffer?.length ?? 0, mimeType }, at });
       return { ok: true, messageId: 'mock-' + counter };
     },
 

@@ -20,6 +20,10 @@ export const NUMBER_WORDS = {
   'یو': 1, 'دوه': 2, 'درې': 3, 'څلور': 4, 'پنځه': 5, 'شپږ': 6, 'اووه': 7, 'اته': 8, 'نهه': 9, 'لس': 10, 'شل': 20,
   // Sindhi
   'هڪ': 1, 'ٻه': 2, 'ٽي': 3, 'ڇهه': 6, 'اٺ': 8, 'ڏهه': 10, 'ويهه': 20,
+  // Hindi, as produced by the Devanagari transliterator (lang/translit.js)
+  bis: 20, chhah: 6, chah: 6, pachis: 25, chalis: 40,
+  // Balochi (small set; Balochi is best handled by the LLM provider)
+  yak: 1, shash: 6, hapt: 7, hasht: 8, dah: 10,
 };
 
 export const FRACTIONS = {
@@ -43,18 +47,21 @@ export const BIG = {
 };
 
 export const CURRENCY_WORDS = [
-  'rs', 'rupay', 'rupaye', 'rupee', 'rupees', 'rupye', 'pkr',
+  'rs', 'rupay', 'rupaye', 'rupee', 'rupees', 'rupye', 'rupae', 'rupaiye', 'rupia', 'pkr',
   'روپے', 'روپیہ', 'روپئے', 'روپۍ', 'روپیو', 'رپیا',
 ];
 
 // canonical unit -> spellings
 export const UNIT_WORDS = {
   bori: ['bori', 'boriyan', 'بوری', 'بوریاں'],
-  kg: ['kilo', 'kg', 'کلو'],
+  kg: ['kilo', 'kg', 'kgs', 'kilogram', 'کلو', 'کلوگرام', 'ڪلو'],
+  gram: ['gram', 'grams', 'gm', 'گرام'],
+  ml: ['ml'],
+  packet: ['packet', 'packets', 'pack', 'paket', 'پیکٹ', 'پیکٹس'],
   maund: ['man', 'maund', 'من'],
   carton: ['dabba', 'dabbe', 'ڈبہ', 'carton'],
   piece: ['piece', 'pc', 'adad', 'عدد'],
-  litre: ['litre', 'liter', 'لیٹر'],
+  litre: ['litre', 'liter', 'litr', 'لیٹر'],
   dozen: ['darjan', 'dozen', 'درجن'],
   bag: ['bag', 'bags'],
   ton: ['ton'],
@@ -76,15 +83,52 @@ const BASE_STOPWORDS = [
   // NOTE: extra function words that are never names (added beyond the spec list).
   'tak', 'تک', 'par', 'پر', 'ho', 'gaya', 'gaye', 'hui', 'hua', 'kiye', 'kiya', 'karo', 'karna', 'jo', 'جو',
   'number', 'no', 'نمبر', 'فہرست', 'kamon', 'kaamon', 'کاموں', 'tasks', 'dukaan', 'دکان', 'galle', 'گلے',
+  // Assignment 3: words around items and rates that are never item or person names.
+  'men', 'hisab', 'hisaab', 'حساب', 'liye', 'abhi', 'ab', 'kul', 'ek', 'aik', 'mera', 'hamara', 'kitni', 'kya', 'کیا',
+  'wala', 'wali', 'wale', 'par', 'pe', 'humne', 'maine', 'mainay', 'hum', 'ham', 'میں', 'نے',
 ];
+
+// Words that make a price "per unit": "180 rupay fi kilo", "per kg", "har bori".
+export const RATE_MARKERS = ['fi', 'per', 'prati', 'pratti', 'har', 'فی', 'ہر', 'في'];
+
+// Common shop goods. The first word of each list is only a label; every spelling maps to the same product,
+// so "cheeni", "chini", "sugar" and "چینی" are one stock line.
+export const ITEM_SYNONYMS = {
+  sugar: ['cheeni', 'chini', 'chinni', 'sugar', 'shakar', 'shakkar', 'چینی', 'شکر', 'کھنڈ', 'khand'],
+  rice: ['chawal', 'chaawal', 'chaval', 'chawel', 'rice', 'چاول', 'چانور'],
+  flour: ['atta', 'aata', 'ata', 'flour', 'آٹا', 'اٹا', 'آٹے'],
+  oil: ['tel', 'oil', 'cooking oil', 'تیل'],
+  ghee: ['ghee', 'ghi', 'گھی'],
+  tea: ['patti', 'chai patti', 'chaye patti', 'tea', 'پتی', 'چائے کی پتی'],
+  pulses: ['daal', 'dal', 'daal chana', 'دال'],
+  cement: ['cement', 'seemant', 'siment', 'سیمنٹ'],
+  milk: ['doodh', 'dudh', 'milk', 'دودھ'],
+  salt: ['namak', 'salt', 'نمک'],
+  soap: ['sabun', 'saban', 'soap', 'صابن'],
+  eggs: ['anday', 'ande', 'anda', 'anday', 'eggs', 'egg', 'انڈے', 'انڈا'],
+  bricks: ['eent', 'int', 'intein', 'bricks', 'brick', 'اینٹ', 'اینٹیں'],
+};
+
+// Reply-language names a user can ask for ("meri zubaan Saraiki hai").
+export const LANGUAGE_NAMES = {
+  ur: ['urdu', 'اردو', 'उर्दू'],
+  'roman-ur': ['roman', 'roman urdu'],
+  pa: ['punjabi', 'panjabi', 'پنجابی'],
+  ps: ['pashto', 'pushto', 'pakhto', 'پشتو', 'پښتو'],
+  sd: ['sindhi', 'سندھی', 'سنڌي'],
+  skr: ['saraiki', 'seraiki', 'siraiki', 'سرائیکی', 'سرائکی'],
+  bal: ['balochi', 'baluchi', 'بلوچی'],
+  hi: ['hindi', 'ہندی', 'हिंदी', 'हिन्दी'],
+  en: ['english', 'angrezi', 'inglish', 'انگریزی', 'انگلش'],
+};
 
 // Intent keyword phrases (raw). NOTE: the spec group "returned/received" is exposed as `received`.
 export const INTENT_KEYWORDS = {
-  query: ['batao', 'bataen', 'bataiye', 'bataao', 'dikhao', 'kitna', 'kitni', 'kitne', 'kya hai', 'dasso', 'daso',
+  query: ['bata', 'kya', 'کیا', 'batao', 'bataen', 'bataiye', 'bataao', 'dikhao', 'kitna', 'kitni', 'kitne', 'kya hai', 'dasso', 'daso',
     'بتاؤ', 'بتائیں', 'بتاو', 'دکھاؤ', 'کتنا', 'کتنی', 'کتنے', 'دسو', 'ووایه', 'ٻڌايو'],
-  sale: ['bechi', 'becha', 'bechay', 'beche', 'bech', 'bechain', 'sale hui', 'sale ki', 'farokht', 'vechya', 'vechi',
+  sale: ['bikri', 'biki', 'bika', 'vechi', 'vecheya', 'ویچی', 'bechi', 'becha', 'bechay', 'beche', 'bech', 'bechain', 'sale hui', 'sale ki', 'farokht', 'vechya', 'vechi',
     'بیچا', 'بیچی', 'بیچے', 'فروخت', 'سیل', 'ویچیا', 'وپلوره', 'وڪرو', 'وڪيو'],
-  purchase: ['khareeda', 'kharida', 'khareedi', 'kharidi', 'khareede', 'purchase', 'mangwaya',
+  purchase: ['kharida', 'kharidi', 'ghida', 'ghidda', 'گھدا', 'khareeda', 'kharida', 'khareedi', 'kharidi', 'khareede', 'purchase', 'mangwaya',
     'خریدا', 'خریدی', 'خریدے', 'منگوایا', 'واخیست', 'خريد'],
   expense: ['kharcha', 'kharch', 'expense', 'bill', 'kiraya', 'kiraaya', 'tankhwah', 'salary', 'bijli', 'gas bill',
     'petrol', 'diesel', 'chai', 'خرچہ', 'خرچ', 'بل', 'کرایہ', 'تنخواہ', 'بجلی'],
@@ -92,6 +136,18 @@ export const INTENT_KEYWORDS = {
   gave: ['diya', 'diye', 'di', 'de diye', 'de diya', 'dia', 'ada kiye', 'ada kiya', 'bheje', 'payment ki', 'dita',
     'ditte', 'دیا', 'دیے', 'دئیے', 'دی', 'دے دیے', 'ادا کیے', 'ادا کیا', 'بھیجے', 'دتا', 'ورکړل'],
   took: ['liya', 'liye', 'li', 'le liye', 'لیا', 'لیے', 'لی'],
+  // Assignment 3: inventory, prices, dues and reply language.
+  stock: ['stock', 'stok', 'istok', 'inventory', 'godam', 'bacha', 'bachi', 'bache', 'bacha hai', 'baqi maal',
+    'سٹاک', 'اسٹاک', 'بچا', 'بچی', 'بچے', 'گودام'],
+  stockAdd: ['add karo', 'add kar do', 'add', 'daalo', 'dalo', 'shamil karo', 'jama karo', 'aaya', 'aya', 'aa gaya',
+    'aagaya', 'barhao', 'badhao', 'ڈالو', 'شامل کرو', 'جمع کرو', 'آیا', 'آ گیا', 'بڑھاؤ'],
+  stockRemove: ['kharab', 'kharaab', 'zaya', 'zaaya', 'damage', 'nikalo', 'nikaal do', 'kam karo', 'ghatao', 'ghataao',
+    'خراب', 'ضائع', 'نکالو', 'کم کرو', 'گھٹاؤ'],
+  stockSet: ['kar do', 'kardo', 'kar dein', 'set karo', 'set', 'کر دو', 'کر دیں'],
+  price: ['rate', 'reet', 'bhaav', 'bhao', 'bhav', 'qeemat', 'keemat', 'kimat', 'price', 'ریٹ', 'بھاؤ', 'بھاو', 'قیمت'],
+  dues: ['list', 'fehrist', 'kis kis', 'kaun kaun', 'kon kon', 'sab ka', 'sab ke', 'tamam', 'dues', 'baqaya list',
+    'فہرست', 'کس کس', 'کون کون', 'سب کا', 'تمام'],
+  language: ['zubaan', 'zuban', 'zaban', 'language', 'boli', 'زبان', 'بولی'],
   received: ['wapas', 'wapis', 'lautaye', 'wusool', 'wasool', 'mil gaye', 'mile', 'jama karaye', 'received',
     'واپس', 'وصول', 'مل گئے', 'ملے', 'راکړې', 'ڏنا'],
   task: ['kaam', 'kam', 'task', 'zimma', 'duty', 'کام', 'ذمہ',
@@ -142,6 +198,24 @@ function setOf(arr) {
 }
 
 export const NUMBER_MAP = mapOf(NUMBER_WORDS);
+export const RATE_MARKER_SET = setOf(RATE_MARKERS);
+
+/** normalized spelling (one or two tokens) -> canonical item key */
+export const ITEM_KEY_MAP = new Map();
+for (const [key, words] of Object.entries(ITEM_SYNONYMS)) for (const w of words) ITEM_KEY_MAP.set(normalizeText(w), key);
+
+// Canonical key for a product name: synonyms collapse to one key, anything else is its normalized text.
+export function canonicalItemKey(name) {
+  const norm = normalizeText(name ?? '');
+  if (!norm) return null;
+  if (ITEM_KEY_MAP.has(norm)) return ITEM_KEY_MAP.get(norm);
+  for (const t of norm.split(' ')) if (ITEM_KEY_MAP.has(t)) return ITEM_KEY_MAP.get(t);
+  return norm;
+}
+
+/** normalized language name -> language code */
+export const LANGUAGE_NAME_MAP = new Map();
+for (const [code, words] of Object.entries(LANGUAGE_NAMES)) for (const w of words) LANGUAGE_NAME_MAP.set(normalizeText(w), code);
 export const FRACTION_MAP = mapOf(FRACTIONS);
 export const MODIFIER_MAP = mapOf(MODIFIERS);
 export const HUNDRED_SET = setOf(HUNDRED);
@@ -175,3 +249,5 @@ for (const s of [HUNDRED_SET, CURRENCY_SET, ...Object.values(DAY_SETS), ...Objec
   for (const k of s) STOPWORD_SET.add(k);
 }
 for (const phrases of Object.values(INTENT_PHRASES)) for (const p of phrases) for (const t of p) STOPWORD_SET.add(t);
+for (const k of RATE_MARKER_SET) STOPWORD_SET.add(k);
+for (const k of LANGUAGE_NAME_MAP.keys()) for (const t of k.split(' ')) STOPWORD_SET.add(t);

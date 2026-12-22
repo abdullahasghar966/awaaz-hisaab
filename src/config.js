@@ -53,6 +53,11 @@ export function loadConfig(env = process.env) {
 
   const openaiKey = toStr(env.OPENAI_API_KEY, '');
   const sttProvider = toStr(env.STT_PROVIDER, openaiKey ? 'openai' : 'mock');
+  // Voice replies use OpenAI TTS by default only when the key is a real OpenAI key (not a Groq-style base URL).
+  const openaiBase = toStr(env.OPENAI_BASE_URL, 'https://api.openai.com/v1');
+  const ttsKey = toStr(env.TTS_API_KEY, openaiKey);
+  const ttsProvider = toStr(env.TTS_PROVIDER, ttsKey && openaiBase.includes('api.openai.com') ? 'openai' : 'browser');
+  const voiceReplies = toStr(env.VOICE_REPLIES, 'auto').toLowerCase();
 
   const config = {
     port: toNum(env.PORT, 3000),
@@ -98,6 +103,15 @@ export function loadConfig(env = process.env) {
       // How long Ollama keeps the model loaded after the last request ('10m', '0' = unload at once, '-1' = never).
       ollamaKeepAlive: toStr(env.OLLAMA_KEEP_ALIVE, '10m'),
     },
+    tts: {
+      provider: ttsProvider,
+      apiKey: ttsKey,
+      model: toStr(env.TTS_MODEL, 'gpt-4o-mini-tts'),
+      voice: toStr(env.TTS_VOICE, 'alloy'),
+      baseUrl: toStr(env.TTS_BASE_URL, 'https://api.openai.com/v1'),
+    },
+    // auto = answer a voice note with a voice note (plus text); always = every reply; never = text only.
+    voiceReplies: ['auto', 'always', 'never'].includes(voiceReplies) ? voiceReplies : 'auto',
     confirm: {
       amountThreshold: toNum(env.CONFIRM_AMOUNT_THRESHOLD, 50000),
       minConfidence: toNum(env.CONFIRM_MIN_CONFIDENCE, 0.6),

@@ -3,7 +3,7 @@ import { tokenize, toAsciiDigits } from '../utils/text.js';
 import { PK_PHONE_RE } from '../utils/phone.js';
 import {
   NUMBER_MAP, FRACTION_MAP, MODIFIER_MAP, HUNDRED_SET, BIG_MAP, CURRENCY_SET, UNIT_MAP,
-  PARTICLE_SETS, STOPWORD_SET,
+  PARTICLE_SETS, STOPWORD_SET, RATE_MARKER_SET,
 } from './lexicon.js';
 
 const DIGITS_RE = /^\d+(\.\d+)?$/;
@@ -112,8 +112,12 @@ export function extractNumbers(textOrTokens) {
   return analyze(textOrTokens).seqs;
 }
 
-export function extractAmount(text) {
-  const { seqs } = analyze(String(text));
+// Token range [from, to) that should be ignored (the rate phrase, so "180 rupay kilo" is not read as the total).
+const outside = (s, skip) => !skip || s.end <= skip.from || s.start >= skip.to;
+
+export function extractAmount(text, { skip = null } = {}) {
+  const { seqs: all } = analyze(String(text));
+  const seqs = all.filter((s) => outside(s, skip));
   const cur = seqs.find((s) => s.currencyAfter && s.value > 0);
   if (cur) return cur.value;
   let best = null;
@@ -124,13 +128,47 @@ export function extractAmount(text) {
   return best;
 }
 
-export function extractQuantity(text) {
+const isItemToken = (t) => t !== undefined && !STOPWORD_SET.has(t) && !/^\d/.test(t);
+
+export function extractQuantity(text, { skip = null } = {}) {
   const { tokens, seqs } = analyze(String(text));
-  const q = seqs.find((s) => s.unitAfter && s.value > 0);
+  const q = seqs.find((s) => s.unitAfter && s.value > 0 && outside(s, skip));
   if (!q) return null;
   let item = null;
+  // The item usually follows the unit ("10 kilo cheeni"); otherwise it comes before ("cheeni 10 kilo").
   for (let k = q.end + 1; k < tokens.length; k++) {
-    if (!STOPWORD_SET.has(tokens[k]) && !/^\d/.test(tokens[k])) { item = tokens[k]; break; }
+    if (skip && k >= skip.from && k < skip.to) continue;
+    if (isItemToken(tokens[k])) { item = tokens[k]; break; }
+  }
+  if (!item) {
+    for (let k = q.start - 1; k >= 0; k--) {
+      if (isItemToken(tokens[k])) { item = tokens[k]; break; }
+    }
   }
   return { quantity: q.value, unit: q.unitAfter, item };
+}
+
+const RATE_GENITIVE = PARTICLE_SETS.genitive;
+const ONE = new Set(['ek', 'aik', 'ایک', 'اک', 'یو', 'هڪ', 'yak']);
+
+// Per-unit price: "180 rupay kilo", "180 rupay fi kilo", "180 ka kilo", "180 per kg", "fi kilo 180 rupay".
+// Returns { value, unit, from, to } (token range of the whole phrase) or null.
+export function extractRate(text) {
+  const { tokens, seqs } = analyze(String(text));
+  for (const s of seqs) {
+    if (!(s.value > 0)) continue;
+    let k = s.end;
+    let signal = false;
+    if (CURRENCY_SET.has(tokens[k])) { k++; signal = true; } else if (RATE_GENITIVE.has(tokens[k])) { k++; signal = true; }
+    if (RATE_MARKER_SET.has(tokens[k])) { k++; signal = true; }
+    if (ONE.has(tokens[k])) k++;
+    const unit = UNIT_MAP.get(tokens[k]);
+    if (unit && signal) return { value: s.value, unit, from: s.start, to: k + 1 };
+  }
+  for (let i = 0; i + 2 < tokens.length; i++) {
+    if (!RATE_MARKER_SET.has(tokens[i]) || !UNIT_MAP.has(tokens[i + 1])) continue;
+    const s = seqs.find((x) => x.start === i + 2 && x.value > 0);
+    if (s) return { value: s.value, unit: UNIT_MAP.get(tokens[i + 1]), from: i, to: s.end + (CURRENCY_SET.has(tokens[s.end]) ? 1 : 0) };
+  }
+  return null;
 }

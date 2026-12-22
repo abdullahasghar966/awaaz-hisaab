@@ -4,10 +4,11 @@ import { SYSTEM_PROMPT, buildUserMessage } from './llm.js';
 
 const OLLAMA_SYSTEM_PROMPT = `${SYSTEM_PROMPT}
 
-Output format: reply with ONLY one JSON object containing ALL of these keys: intent, language, confidence, amount, quantity, unit, item, contactName, paymentMode, category, staffName, staffPhone, taskDescription, dueDate, taskRef, period, note. Use null for anything not stated. amount and quantity are JSON numbers, never strings. Keep names in the script they were spoken in unless a Known contact/staff matches.`;
+Output format: reply with ONLY one JSON object containing ALL of these keys: intent, language, confidence, amount, quantity, unit, item, contactName, paymentMode, category, staffName, staffPhone, taskDescription, dueDate, taskRef, period, note, unitPrice, replyLanguage. Use null for anything not stated. amount and quantity are JSON numbers, never strings. Keep names in the script they were spoken in unless a Known contact/staff matches.`;
 
 const NULLS = { quantity: null, unit: null, item: null, contactName: null, paymentMode: null, category: null,
-  staffName: null, staffPhone: null, taskDescription: null, dueDate: null, taskRef: null, period: null, note: null };
+  staffName: null, staffPhone: null, taskDescription: null, dueDate: null, taskRef: null, period: null, note: null,
+  unitPrice: null, replyLanguage: null };
 const ex = (o) => JSON.stringify({ amount: null, ...NULLS, ...o });
 
 const EXAMPLE_CTX = { today: '2026-11-24', knownContacts: ['Ahmed'], knownStaff: ['Ali'] };
@@ -17,6 +18,7 @@ export const FEW_SHOT = [
   ['aaj 5 hazar ka maal becha', ex({ intent: 'record_sale', language: 'roman-ur', confidence: 0.95, amount: 5000, paymentMode: 'cash' })],
   ['احمد کو دو ہزار ادھار دیا', ex({ intent: 'credit_given', language: 'ur', confidence: 0.94, amount: 2000, contactName: 'Ahmed', paymentMode: 'credit' })],
   ['نن مې درې زره روپۍ پلورل', ex({ intent: 'record_sale', language: 'ps', confidence: 0.9, amount: 3000, paymentMode: 'cash' })],
+  ['aaj 10 kilo cheeni 180 rupay kilo ke hisaab se bechi', ex({ intent: 'record_sale', language: 'roman-ur', confidence: 0.95, amount: 1800, quantity: 10, unit: 'kg', item: 'cheeni', unitPrice: 180, paymentMode: 'cash' })],
   ['Ali ko kal dukan saaf karne ka kaam do', ex({ intent: 'assign_task', language: 'roman-ur', confidence: 0.92, staffName: 'Ali', taskDescription: 'dukan saaf karna', dueDate: '2026-11-25' })],
 ];
 

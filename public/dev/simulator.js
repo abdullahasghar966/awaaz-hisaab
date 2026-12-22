@@ -15,7 +15,39 @@ export const STT_LANGUAGES = [
   { code: 'pa-Guru-IN', label: 'Punjabi' },
   { code: 'ps-AF', label: 'Pashto' },
   { code: 'sd-IN', label: 'Sindhi' },
+  { code: 'hi-IN', label: 'Hindi' },
 ];
+
+// Browser voices to try for each reply language, best first. Most browsers have Urdu or Hindi voices but few
+// have Pashto, Sindhi, Saraiki or Balochi ones, so those fall back to Urdu; Roman Urdu reads best with an
+// Indian-English or Hindi voice.
+export const VOICE_LANGS = {
+  ur: ['ur-PK', 'ur-IN', 'ur', 'hi-IN'],
+  pa: ['pa-PK', 'pa-IN', 'pa', 'ur-PK', 'ur-IN', 'hi-IN'],
+  ps: ['ps-AF', 'ps', 'ur-PK', 'ur-IN', 'hi-IN'],
+  sd: ['sd-PK', 'sd-IN', 'sd', 'ur-PK', 'ur-IN', 'hi-IN'],
+  skr: ['skr', 'ur-PK', 'ur-IN', 'pa-PK', 'hi-IN'],
+  bal: ['bal', 'ur-PK', 'ur-IN', 'hi-IN'],
+  hi: ['hi-IN', 'hi', 'ur-IN'],
+  en: ['en-PK', 'en-IN', 'en-GB', 'en-US', 'en'],
+  'roman-ur': ['en-IN', 'hi-IN', 'en-PK', 'en-GB', 'en-US'],
+};
+
+// Picks the closest available voice: exact BCP-47 tag first, then the same base language.
+export function pickVoice(voices, lang) {
+  const wanted = VOICE_LANGS[lang] ?? VOICE_LANGS['roman-ur'];
+  const list = [...(voices ?? [])];
+  const lower = (x) => String(x ?? '').toLowerCase();
+  for (const tag of wanted) {
+    const exact = list.find((v) => lower(v.lang) === lower(tag));
+    if (exact) return exact;
+  }
+  for (const tag of wanted) {
+    const base = list.find((v) => lower(v.lang).split('-')[0] === lower(tag).split('-')[0]);
+    if (base) return base;
+  }
+  return null;
+}
 
 export const MESSAGES = {
   noSpeech: "This browser can't transcribe speech — use Chrome or Edge, or type the message.",
@@ -204,6 +236,35 @@ export function init({
   const interimLine = $('interim');
   const log = $('log');
   const statusLine = $('status');
+  const speakBox = $('speak');
+
+  // Voice replies: server audio when the server has a TTS provider, otherwise the browser's own voices.
+  let audioChain = Promise.resolve();
+  function playReply(reply) {
+    if (reply.audioBase64) {
+      audioChain = audioChain.then(() => new Promise((resolve) => {
+        try {
+          const audio = new globalThis.Audio(`data:${reply.audioMimeType ?? 'audio/ogg'};base64,${reply.audioBase64}`);
+          audio.onended = resolve;
+          audio.onerror = resolve;
+          audio.play().catch(resolve);
+        } catch {
+          resolve();
+        }
+      }));
+      return;
+    }
+    const synth = globalThis.speechSynthesis;
+    if (!speakBox?.checked || !synth || typeof globalThis.SpeechSynthesisUtterance !== 'function') return;
+    const u = new globalThis.SpeechSynthesisUtterance(reply.speak ?? reply.text);
+    const voice = pickVoice(synth.getVoices(), reply.lang);
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    }
+    u.rate = 0.95;
+    synth.speak(u);
+  }
 
   phoneInput.value = DEFAULT_PHONE;
 
@@ -241,7 +302,9 @@ export function init({
       result.status ? `status: ${result.status}` : null,
     ].filter(Boolean).join(' | ');
     for (const reply of result.replies ?? []) {
-      append(bubble(doc, 'bot', reply.text, reply.key ? `${reply.key}${meta ? ` | ${meta}` : ''}` : meta));
+      const voice = reply.audioBase64 ? ' | voice note' : '';
+      append(bubble(doc, 'bot', reply.text, reply.key ? `${reply.key}${meta ? ` | ${meta}` : ''}${voice}` : meta));
+      playReply(reply);
     }
     if (!result.replies || result.replies.length === 0) {
       append(bubble(doc, 'system', 'No reply was produced for this message.', meta));

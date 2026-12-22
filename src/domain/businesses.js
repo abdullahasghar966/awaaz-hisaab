@@ -14,7 +14,7 @@ const ACCOUNTS = [
   ['EQUITY', 'Owner equity', 'equity'],
 ];
 
-const USER_SELECT = `SELECT u.id, u.business_id, b.name AS business_name, u.name, u.phone, u.role, u.language, u.active
+const USER_SELECT = `SELECT u.id, u.business_id, b.name AS business_name, u.name, u.phone, u.role, u.language, u.preferred_language, u.active
   FROM users u JOIN businesses b ON b.id = u.business_id`;
 
 function mapUser(r) {
@@ -27,6 +27,7 @@ function mapUser(r) {
     phone: r.phone,
     role: r.role,
     language: r.language,
+    preferredLanguage: r.preferred_language ?? null,
     active: r.active === 1,
   };
 }
@@ -54,6 +55,7 @@ export function createBusinessService(db, { clock }) {
     listStaff: db.prepare(`${USER_SELECT} WHERE u.business_id = ? AND u.role = 'staff' ORDER BY u.id`),
     owner: db.prepare(`${USER_SELECT} WHERE u.business_id = ? AND u.role = 'owner' ORDER BY u.id LIMIT 1`),
     setLang: db.prepare('UPDATE users SET language = ? WHERE id = ?'),
+    setPreferred: db.prepare('UPDATE users SET preferred_language = ? WHERE id = ?'),
     listBiz: db.prepare(
       `SELECT b.id, b.name, b.owner_phone, b.created_at,
               (SELECT COUNT(*) FROM users u WHERE u.business_id = b.id) AS user_count
@@ -131,6 +133,10 @@ export function createBusinessService(db, { clock }) {
     setUserLanguage: (userId, language) => {
       // NOTE: the contract takes no businessId here; users.id is a global primary key.
       q.setLang.run(language, userId);
+    },
+    // An explicit reply language chosen by voice ("meri zubaan Saraiki hai"); it wins over detection. null clears it.
+    setPreferredLanguage: (userId, language) => {
+      q.setPreferred.run(language ?? null, userId);
     },
     listBusinesses: () =>
       q.listBiz.all().map((r) => ({

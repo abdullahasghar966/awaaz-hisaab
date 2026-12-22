@@ -19,7 +19,7 @@ function clampLimit(value, fallback = 100) {
 
 export function createAdminRouter({ services, config }) {
   const router = Router();
-  const { businesses, ledger, reports, tasks, messages } = services;
+  const { businesses, ledger, reports, tasks, messages, inventory } = services;
 
   router.use('/api/admin', (req, res, next) => {
     if (!config.adminToken) return res.status(503).json({ error: 'admin_disabled' });
@@ -59,6 +59,12 @@ export function createAdminRouter({ services, config }) {
     const b = loadBusiness(req, res);
     if (!b) return;
     res.json(ledger.listContactBalances(b.id));
+  });
+
+  router.get('/api/admin/businesses/:id/inventory', (req, res) => {
+    const b = loadBusiness(req, res);
+    if (!b) return;
+    res.json({ products: inventory.list(b.id), movements: inventory.recentMovements(b.id, clampLimit(req.query.limit, 50)) });
   });
 
   router.get('/api/admin/businesses/:id/tasks', (req, res) => {

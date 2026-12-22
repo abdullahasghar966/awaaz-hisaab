@@ -5,6 +5,9 @@ import en from './templates/en.js';
 import pa from './templates/pa.js';
 import ps from './templates/ps.js';
 import sd from './templates/sd.js';
+import skr from './templates/skr.js';
+import bal from './templates/bal.js';
+import hi from './templates/hi.js';
 
 export const REPLY_KEYS = [
   'welcome',
@@ -42,9 +45,18 @@ export const REPLY_KEYS = [
   'transcription_failed',
   'stt_not_configured',
   'unsupported_message',
+  // Assignment 3
+  'stock_updated',
+  'price_set',
+  'stock_item',
+  'stock_list',
+  'not_found_item',
+  'dues_list',
+  'language_set',
+  'unit_mismatch',
 ];
 
-const TEMPLATES = { ur, 'roman-ur': roman, en, pa, ps, sd };
+const TEMPLATES = { ur, 'roman-ur': roman, en, pa, ps, sd, skr, bal, hi };
 
 // Order in which languages are tried for a reply. Pashto and Sindhi and Punjabi fall back to Urdu first.
 export function fallbackChain(lang) {
@@ -52,7 +64,12 @@ export function fallbackChain(lang) {
     case 'pa':
     case 'ps':
     case 'sd':
+    case 'skr':
+    case 'bal':
       return [lang, 'ur', 'roman-ur', 'en'];
+    case 'hi':
+      // Hindi readers cannot read Urdu script; Roman Urdu is the closer fallback.
+      return ['hi', 'roman-ur', 'en'];
     case 'ur':
       return ['ur', 'roman-ur', 'en'];
     case 'roman-ur':

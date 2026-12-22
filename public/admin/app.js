@@ -8,6 +8,7 @@ export const TABS = [
   { id: 'summary', label: 'Summary' },
   { id: 'transactions', label: 'Transactions' },
   { id: 'contacts', label: 'Contacts and balances' },
+  { id: 'inventory', label: 'Inventory' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'staff', label: 'Staff' },
   { id: 'trial', label: 'Trial balance' },
@@ -51,6 +52,7 @@ export function createAdminApi({ baseUrl = '', fetchImpl = fetch, getToken = () 
     summary: (id, period = 'today') => get(`/businesses/${id}/summary`, { period }),
     transactions: (id, limit = 100) => get(`/businesses/${id}/transactions`, { limit }),
     contacts: (id) => get(`/businesses/${id}/contacts`),
+    inventory: (id) => get(`/businesses/${id}/inventory`),
     tasks: (id, status = 'open') => get(`/businesses/${id}/tasks`, { status: TASK_STATUSES.includes(status) ? status : 'open' }),
     staff: (id) => get(`/businesses/${id}/staff`),
     trialBalance: (id) => get(`/businesses/${id}/trial-balance`),
@@ -165,6 +167,29 @@ export const VIEWS = {
       { key: 'type', label: 'Type' },
       { key: 'balance', label: 'Balance (+ owes us, - we owe)', numeric: true, format: money },
     ], rows);
+  },
+
+  async inventory(api, id) {
+    const { products, movements } = await api.inventory(id);
+    const qty = (v) => (v === null || v === undefined ? '' : String(Math.round(Number(v) * 1000) / 1000));
+    return el('div', {},
+      el('h3', { text: 'Stock' }),
+      renderTable([
+        { key: 'name', label: 'Item' },
+        { key: 'stock', label: 'In stock', numeric: true, format: qty },
+        { key: 'unit', label: 'Unit' },
+        { key: 'salePrice', label: 'Sale rate', numeric: true, format: (v) => (v === null ? '' : money(v)) },
+        { key: 'costPrice', label: 'Cost rate', numeric: true, format: (v) => (v === null ? '' : money(v)) },
+        { key: 'low', label: 'Low', format: yesNo },
+      ], products),
+      el('h3', { text: 'Recent stock movements' }),
+      renderTable([
+        { key: 'createdAt', label: 'When' },
+        { key: 'item', label: 'Item' },
+        { key: 'reason', label: 'Reason' },
+        { key: 'delta', label: 'Change', numeric: true, format: qty },
+        { key: 'balanceAfter', label: 'Stock after', numeric: true, format: qty },
+      ], movements));
   },
 
   async tasks(api, id, controls) {

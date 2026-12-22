@@ -6,13 +6,13 @@ import {
 } from '../../src/nlp/schema.js';
 
 test('constants', () => {
-  assert.equal(INTENTS.length, 19);
-  assert.equal(WRITE_INTENTS.length, 11);
-  assert.deepEqual(LANGUAGES, ['ur', 'roman-ur', 'pa', 'ps', 'sd', 'en']);
-  assert.equal(ENTITY_FIELDS.length, 14);
+  assert.equal(INTENTS.length, 26);
+  assert.equal(WRITE_INTENTS.length, 15);
+  assert.deepEqual(LANGUAGES, ['ur', 'roman-ur', 'pa', 'ps', 'sd', 'skr', 'bal', 'hi', 'en']);
+  assert.equal(ENTITY_FIELDS.length, 16);
   assert.deepEqual(INTENT_REQUIRED.assign_task, ['staffName', 'taskDescription']);
   assert.deepEqual(LLM_OUTPUT_SCHEMA.properties.intent.enum, INTENTS);
-  assert.equal(LLM_OUTPUT_SCHEMA.required.length, 17);
+  assert.equal(LLM_OUTPUT_SCHEMA.required.length, 19);
 });
 
 test('emptyEntities has every field null', () => {

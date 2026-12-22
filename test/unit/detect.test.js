@@ -34,8 +34,15 @@ test('Roman Urdu vs English', () => {
   assert.equal(detectLanguage('I sold five bags of cement today'), 'en');
 });
 
-test('Devanagari -> ur', () => {
-  assert.equal(detectLanguage('आज पांच हज़ार की सेल'), 'ur');
+test('Devanagari -> hi', () => {
+  assert.equal(detectLanguage('आज पांच हज़ार की सेल'), 'hi');
+});
+
+test('Saraiki and Balochi', () => {
+  assert.equal(detectLanguage('اڄ ݙہ کلو کھنڈ ویچی'), 'skr');
+  assert.equal(detectLanguage('اڄ پنج هزار جو سامان وڪرو'), 'sd'); // Sindhi-only letters win
+  assert.equal(detectLanguage('مرۏچی پنچ هزار'), 'bal');
+  assert.equal(detectLanguage('آج کا حساب بتاؤ', { sttLanguage: 'saraiki' }), 'skr');
 });
 
 test('empty and single-word fallbacks', () => {
@@ -50,7 +57,9 @@ test('mapWhisperLanguage', () => {
   assert.equal(mapWhisperLanguage('ps'), 'ps');
   assert.equal(mapWhisperLanguage('sindhi'), 'sd');
   assert.equal(mapWhisperLanguage('english'), 'en');
-  assert.equal(mapWhisperLanguage('hi'), 'ur');
+  assert.equal(mapWhisperLanguage('hi'), 'hi');
+  assert.equal(mapWhisperLanguage('saraiki'), 'skr');
+  assert.equal(mapWhisperLanguage('balochi'), 'bal');
   assert.equal(mapWhisperLanguage('french'), null);
   assert.equal(mapWhisperLanguage(null), null);
 });

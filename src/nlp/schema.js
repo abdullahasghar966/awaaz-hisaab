@@ -1,17 +1,23 @@
 // Intent catalogue, LLM output schema, normalization and validation (spec 5 and 6.7).
 import { normalizePhone, isValidPkMobile } from '../utils/phone.js';
+import { convertQty } from '../utils/units.js';
 
 export const INTENTS = ['record_sale', 'record_purchase', 'record_expense', 'payment_received', 'payment_made',
   'credit_given', 'credit_taken', 'add_staff', 'assign_task', 'complete_task', 'list_tasks', 'daily_summary',
-  'balance_query', 'contact_balance', 'undo_last', 'help', 'confirm', 'cancel', 'unknown'];
+  'balance_query', 'contact_balance', 'undo_last', 'help', 'confirm', 'cancel',
+  // Assignment 3
+  'add_stock', 'remove_stock', 'set_stock', 'stock_query', 'set_price', 'dues_list', 'set_language',
+  'unknown'];
 
 export const WRITE_INTENTS = ['record_sale', 'record_purchase', 'record_expense', 'payment_received', 'payment_made',
-  'credit_given', 'credit_taken', 'add_staff', 'assign_task', 'complete_task', 'undo_last'];
+  'credit_given', 'credit_taken', 'add_staff', 'assign_task', 'complete_task', 'undo_last',
+  'add_stock', 'remove_stock', 'set_stock', 'set_price'];
 
-export const LANGUAGES = ['ur', 'roman-ur', 'pa', 'ps', 'sd', 'en'];
+// skr = Saraiki, bal = Balochi, hi = Hindi (Devanagari).
+export const LANGUAGES = ['ur', 'roman-ur', 'pa', 'ps', 'sd', 'skr', 'bal', 'hi', 'en'];
 
 export const ENTITY_FIELDS = ['amount', 'quantity', 'unit', 'item', 'contactName', 'paymentMode', 'category',
-  'staffName', 'staffPhone', 'taskDescription', 'dueDate', 'taskRef', 'period', 'note'];
+  'staffName', 'staffPhone', 'taskDescription', 'dueDate', 'taskRef', 'period', 'note', 'unitPrice', 'replyLanguage'];
 
 const PAYMENT_MODES = ['cash', 'credit', 'bank'];
 const PERIODS = ['today', 'yesterday', 'week', 'month'];
@@ -34,6 +40,13 @@ export const INTENT_REQUIRED = {
   balance_query: [],
   contact_balance: ['contactName'],
   undo_last: [],
+  add_stock: ['item', 'quantity'],
+  remove_stock: ['item', 'quantity'],
+  set_stock: ['item', 'quantity'],
+  stock_query: [],
+  set_price: ['item', 'unitPrice'],
+  dues_list: [],
+  set_language: ['replyLanguage'],
   help: [],
   confirm: [],
   cancel: [],
@@ -46,7 +59,8 @@ export const LLM_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['intent', 'language', 'confidence', 'amount', 'quantity', 'unit', 'item', 'contactName', 'paymentMode',
-    'category', 'staffName', 'staffPhone', 'taskDescription', 'dueDate', 'taskRef', 'period', 'note'],
+    'category', 'staffName', 'staffPhone', 'taskDescription', 'dueDate', 'taskRef', 'period', 'note', 'unitPrice',
+    'replyLanguage'],
   properties: {
     intent: { type: 'string', enum: [...INTENTS] },
     language: { type: 'string', enum: [...LANGUAGES] },
@@ -65,6 +79,8 @@ export const LLM_OUTPUT_SCHEMA = {
     taskRef: nullable('integer'),
     period: nullable('string', { enum: ['today', 'yesterday', 'week', 'month', null] }),
     note: nullable('string'),
+    unitPrice: nullable('number'),
+    replyLanguage: nullable('string', { enum: [...LANGUAGES, null] }),
   },
 };
 
@@ -115,6 +131,10 @@ export function normalizeIntentResult(raw, provider) {
   e.taskRef = ref !== null && Number.isInteger(ref) ? ref : null;
   e.period = oneOf(src.period, PERIODS);
   e.note = str(src.note);
+  const up = positive(src.unitPrice);
+  e.unitPrice = up === null ? null : Math.round(up * 100) / 100;
+  e.replyLanguage = oneOf(src.replyLanguage, LANGUAGES);
+  computeAmount(e);
 
   const intent = INTENTS.includes(r.intent) ? r.intent : 'unknown';
   let confidence = Number(r.confidence);
@@ -125,10 +145,28 @@ export function normalizeIntentResult(raw, provider) {
   return { intent, entities: e, confidence, language, provider };
 }
 
+// Total = quantity x per-unit price when the total was not said ("10 kilo, 180 rupay kilo" -> 1800).
+// unitPrice is per `unit`; mutates and returns the entities.
+export function computeAmount(e) {
+  if (e.amount === null && e.quantity !== null && e.unitPrice !== null) e.amount = Math.round(e.quantity * e.unitPrice * 100) / 100;
+  return e;
+}
+
+// Re-expresses a per-unit price in another unit when the quantity came in a different one (kg price, maund qty).
+export function priceInUnit(price, priceUnit, qtyUnit) {
+  const n = convertQty(1, qtyUnit, priceUnit);
+  return n === null ? null : Math.round(price * n * 100) / 100;
+}
+
 export function validateIntent(result) {
   const intent = result?.intent;
   const e = result?.entities ?? {};
-  const missing = [...(INTENT_REQUIRED[intent] ?? [])].filter((f) => e[f] === null || e[f] === undefined);
+  let missing = [...(INTENT_REQUIRED[intent] ?? [])].filter((f) => e[f] === null || e[f] === undefined);
+  // A rate without a quantity cannot be totalled: ask for the quantity rather than the amount.
+  if ((intent === 'record_sale' || intent === 'record_purchase') && missing.includes('amount') && e.unitPrice !== null
+    && e.unitPrice !== undefined && (e.quantity === null || e.quantity === undefined)) {
+    missing = missing.map((f) => (f === 'amount' ? 'quantity' : f));
+  }
   if ((intent === 'record_sale' || intent === 'record_purchase') && e.paymentMode === 'credit' && !e.contactName
     && !missing.includes('contactName')) {
     missing.push('contactName');

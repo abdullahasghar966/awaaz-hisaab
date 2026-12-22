@@ -3,6 +3,7 @@ import { createServices } from './domain/index.js';
 import { createNlp } from './nlp/index.js';
 import { createPipeline } from './pipeline/orchestrator.js';
 import { createStt } from './stt/index.js';
+import { createTts } from './tts/index.js';
 import { createLogger } from './utils/logger.js';
 import { createWhatsAppClient } from './whatsapp/client.js';
 
@@ -21,8 +22,9 @@ export function createContainer(config, overrides = {}) {
 
   const stt = overrides.stt ?? createStt(config.stt, { fetchImpl, logger });
   const nlp = overrides.nlp ?? createNlp(config.nlp, { client: overrides.llmClient ?? null, logger });
+  const tts = overrides.tts ?? createTts(config.tts, { fetchImpl });
   const whatsapp = overrides.whatsapp ?? createWhatsAppClient(config.whatsapp, { fetchImpl, logger, clock });
-  const pipeline = createPipeline({ config, services, nlp, stt, whatsapp, logger, clock });
+  const pipeline = createPipeline({ config, services, nlp, stt, tts, whatsapp, logger, clock });
 
-  return { config, clock, logger, db, services, stt, nlp, whatsapp, pipeline };
+  return { config, clock, logger, db, services, stt, tts, nlp, whatsapp, pipeline };
 }

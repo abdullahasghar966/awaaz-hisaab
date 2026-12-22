@@ -52,6 +52,14 @@ describe('admin API', () => {
       const contacts = await get(s.baseUrl, `/businesses/${id}/contacts`);
       assert.equal(contacts.body.find((c) => c.name === 'Ahmed').balance, 8000);
 
+      await simulate(s.baseUrl, { from: OWNER, text: 'cheeni 50 kilo stock mein daalo' });
+      await simulate(s.baseUrl, { from: OWNER, text: '10 kilo cheeni 180 rupay kilo bechi' });
+      const inv = await get(s.baseUrl, `/businesses/${id}/inventory`);
+      assert.equal(inv.body.products.length, 1);
+      assert.equal(inv.body.products[0].stock, 40);
+      assert.equal(inv.body.products[0].salePrice, 180);
+      assert.deepEqual(inv.body.movements.map((m) => m.reason), ['sale', 'add']);
+
       const tasks = await get(s.baseUrl, `/businesses/${id}/tasks?status=open`);
       assert.equal(tasks.body.length, 1);
       assert.equal(tasks.body[0].assigneeName, 'Kamran');

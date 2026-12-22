@@ -43,13 +43,21 @@ const SAMPLES = {
   transcription_failed: {},
   stt_not_configured: {},
   unsupported_message: {},
+  stock_updated: { item: 'Cheeni', unit: 'kg', stock: 40, low: false, negative: false, moved: 50, mode: 'add', salePrice: 180 },
+  price_set: { item: 'Cheeni', unit: 'kg', price: 180, kind: 'sale' },
+  stock_item: { item: 'Cheeni', unit: 'kg', stock: 40, low: false, salePrice: 180, costPrice: 160 },
+  stock_list: { items: [{ item: 'Cheeni', unit: 'kg', stock: 40, low: false, salePrice: 180 }, { item: 'Cement', unit: 'bori', stock: 0, low: true }] },
+  not_found_item: { item: 'chawal' },
+  dues_list: { receivable: [{ name: 'Ahmed', balance: 8000 }], payable: [{ name: 'Bilal', balance: 2000 }] },
+  language_set: { language: 'skr' },
+  unit_mismatch: { item: 'Cheeni', unit: 'litre', productUnit: 'kg' },
 };
 
 test('SAMPLES covers every REPLY_KEY', () => {
   assert.deepEqual(Object.keys(SAMPLES).sort(), [...REPLY_KEYS].sort());
 });
 
-for (const lang of ['ur', 'roman-ur', 'en']) {
+for (const lang of ['ur', 'roman-ur', 'en', 'hi', 'skr', 'bal', 'pa', 'ps', 'sd']) {
   test(`every REPLY_KEY renders a non-empty string in ${lang}`, () => {
     for (const key of REPLY_KEYS) {
       const text = composeReply(key, SAMPLES[key], lang);
@@ -88,6 +96,9 @@ test('fallbackChain follows the spec for every language', () => {
   assert.deepEqual(fallbackChain('roman-ur'), ['roman-ur', 'en']);
   assert.deepEqual(fallbackChain('en'), ['en', 'roman-ur']);
   assert.deepEqual(fallbackChain('xx'), ['roman-ur', 'en']);
+  assert.deepEqual(fallbackChain('skr'), ['skr', 'ur', 'roman-ur', 'en']);
+  assert.deepEqual(fallbackChain('bal'), ['bal', 'ur', 'roman-ur', 'en']);
+  assert.deepEqual(fallbackChain('hi'), ['hi', 'roman-ur', 'en']);
 });
 
 test('an unknown key renders the error reply', () => {
@@ -145,4 +156,20 @@ test('intentLabel: Urdu script only for ur, Roman Urdu for everything else', () 
   assert.equal(intentLabel('record_sale', 'ur'), 'فروخت');
   assert.equal(intentLabel('record_sale', 'roman-ur'), 'Sale');
   assert.equal(intentLabel('record_sale', 'en'), 'Sale');
+});
+
+test('Assignment 3 scenario reply: sale with rate and stock, in Roman Urdu, Urdu and Hindi', () => {
+  const d = { amount: 1800, quantity: 10, unit: 'kg', item: 'cheeni', unitPrice: 180, txnNo: 1, paymentMode: 'cash',
+    contactName: null, contactBalance: null, stock: { item: 'Cheeni', unit: 'kg', stock: 40, low: false, negative: false, moved: 10 } };
+  assert.equal(composeReply('sale_recorded', d, 'roman-ur'),
+    'Sale darj ho gayi: Rs 1,800 - 10 kg cheeni (rate Rs 180 fi kilo). Entry #1. Cheeni ka stock: 40 kilo baqi.');
+  assert.match(composeReply('sale_recorded', d, 'ur'), /فروخت درج ہو گئی: Rs 1,800.*ریٹ Rs 180 فی کلو.*40 کلو باقی/);
+  assert.match(composeReply('sale_recorded', d, 'hi'), /बिक्री दर्ज हो गई: Rs 1,800 - 10 किलो cheeni/);
+  assert.match(composeReply('sale_recorded', d, 'skr'), /وکری درج تھی ڳئی/);
+});
+
+test('missing_info for a sale of a named item asks for total or rate', () => {
+  const text = composeReply('missing_info', { intent: 'record_sale', missing: ['amount'], item: 'chawal', quantity: 5, unit: 'kg' }, 'roman-ur');
+  assert.match(text, /5 kg chawal/);
+  assert.match(text, /kul raqam .* ya rate/);
 });

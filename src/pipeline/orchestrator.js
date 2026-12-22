@@ -5,10 +5,14 @@ import { validateIntent } from '../nlp/schema.js';
 import { composeReply } from '../replies/index.js';
 import { tokenize } from '../utils/text.js';
 import { todayLocal } from '../utils/time.js';
+import { speakable } from '../tts/speakable.js';
+import { mergeClarification, priceFromCatalog } from './clarify.js';
 import { createHandlers, isAllowed, needsConfirmation } from './handlers.js';
 
-export function createPipeline({ config, services, nlp, stt, whatsapp, logger, clock }) {
-  const { messages, businesses, contacts, confirmations } = services;
+const NO_TTS = { name: 'none', enabled: false, synthesize: async () => null };
+
+export function createPipeline({ config, services, nlp, stt, tts = NO_TTS, whatsapp, logger, clock }) {
+  const { messages, businesses, contacts, confirmations, inventory, clarifications } = services;
   const handlers = createHandlers({ services, config });
 
   async function loadAudio(inbound) {
@@ -43,9 +47,21 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
 
     // Replies are queued while processing; flush() sends and logs them in order.
     const queued = [];
-    const queue = (to, key, data, lang) => {
-      queued.push({ to, key, text: composeReply(key, data, lang), businessId });
+    // Voice replies go to the sender only (not to staff notifications), per config.voiceReplies.
+    const wantVoice = config.voiceReplies === 'always' || (config.voiceReplies !== 'never' && inbound.type === 'audio');
+    const queue = (to, key, data, lang, { voice = to === inbound.from && wantVoice } = {}) => {
+      queued.push({ to, key, text: composeReply(key, data, lang), businessId, lang, voice });
     };
+
+    async function speak(r) {
+      if (!r.voice || !tts.enabled) return null;
+      try {
+        return await tts.synthesize(speakable(r.text, r.lang), r.lang);
+      } catch (err) {
+        logger?.warn('tts failed', { error: err.message });
+        return null;
+      }
+    }
 
     async function flush(status) {
       for (const r of queued) {
@@ -66,7 +82,27 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
         messages.recordOutbound({
           phone: r.to, body: r.text, businessId: r.businessId, waMessageId, status: outStatus, error, inReplyTo: msgId,
         });
-        out.replies.push({ to: r.to, text: r.text, key: r.key });
+        const reply = { to: r.to, text: r.text, key: r.key, lang: r.lang, speak: speakable(r.text, r.lang) };
+        const audio = await speak(r);
+        if (audio) {
+          if (dryRun) {
+            reply.audioBase64 = audio.buffer.toString('base64');
+            reply.audioMimeType = audio.mimeType;
+          } else {
+            let res;
+            try {
+              res = await whatsapp.sendAudio(r.to, audio.buffer, audio.mimeType);
+            } catch (err) {
+              res = { ok: false, error: err.message };
+            }
+            messages.recordOutbound({
+              phone: r.to, body: `[voice] ${r.text}`, businessId: r.businessId, waMessageId: res.messageId ?? null,
+              status: res.ok ? 'sent' : 'failed', error: res.ok ? null : (res.error ?? 'send_failed'), inReplyTo: msgId,
+            });
+          }
+          reply.voice = true;
+        }
+        out.replies.push(reply);
       }
       queued.length = 0;
       out.status = status;
@@ -122,9 +158,11 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
       out.transcript = text;
 
       // 5 language
-      const lang = detectLanguage(text, { sttLanguage });
+      const detected = detectLanguage(text, { sttLanguage });
+      businesses.setUserLanguage(user.id, detected);
+      // A reply language the user chose by voice wins: STT cannot tell Saraiki or Balochi from Urdu reliably.
+      let lang = user.preferredLanguage ?? detected;
       out.language = lang;
-      businesses.setUserLanguage(user.id, lang);
 
       // 6 welcome for a brand-new owner
       if (isNew) queue(to, 'welcome', { name: user.name, businessName: user.businessName }, lang);
@@ -134,6 +172,7 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
         today: todayLocal(config.timezone, clock.now()),
         knownContacts: contacts.names(businessId),
         knownStaff: businesses.listStaff(businessId).map((u) => u.name),
+        knownItems: inventory.names(businessId),
       };
       let result = await nlp.parse(text, nlpCtx);
       out.intent = result.intent;
@@ -148,9 +187,15 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
 
       // 8 pending confirmation
       const pending = confirmations.getActive(user.id);
+      const clar = clarifications.getActive(user.id);
       let confirmed = false;
       if (result.intent === 'confirm' || result.intent === 'cancel') {
         if (!pending) {
+          if (clar && result.intent === 'cancel') {
+            clarifications.clear(user.id);
+            queue(to, 'cancelled', {}, lang);
+            return await flush('processed');
+          }
           queue(to, 'nothing_to_confirm', {}, lang);
           return await flush('processed');
         }
@@ -166,11 +211,31 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
         confirmations.clear(user.id);
       }
 
+      // 8b a pending clarifying question: merge the short answer into the earlier instruction
+      if (!confirmed && clar) {
+        clarifications.clear(user.id);
+        const merged = mergeClarification(clar, result, text, nlpCtx);
+        if (merged) {
+          result = merged;
+          out.intent = result.intent;
+          messages.updateInbound(msgId, { intent: result.intent, intentJson: JSON.stringify(result) });
+        }
+      }
+
       if (!confirmed) {
-        // 9 validate
+        // 8c price a "5 kilo cheeni bechi" from the product's last known rate
+        result = priceFromCatalog(result, inventory, businessId);
+
+        // 9 validate; ask only for what is missing and remember the rest
         const v = validateIntent(result);
         if (!v.ok) {
-          queue(to, 'missing_info', { intent: result.intent, missing: v.missing }, lang);
+          const attempts = (clar?.intentResult?.intent === result.intent ? clar.attempts : 0) + 1;
+          if (attempts <= 3) clarifications.save({ businessId, userId: user.id, sourceMessageId: msgId }, result, v.missing, attempts);
+          const e = result.entities;
+          queue(to, 'missing_info', {
+            intent: result.intent, missing: v.missing, item: e.item, quantity: e.quantity, unit: e.unit, unitPrice: e.unitPrice,
+            amount: e.amount, contactName: e.contactName,
+          }, lang);
           return await flush('processed');
         }
         // 10 permission, then confirmation
@@ -190,6 +255,10 @@ export function createPipeline({ config, services, nlp, stt, whatsapp, logger, c
 
       // 11 execute, 12 compose (+ notifications in each recipient's own language)
       const hr = await handlers.execute(result, { user, sourceMessageId: msgId });
+      if (hr.lang) {
+        lang = hr.lang;
+        out.language = lang;
+      }
       queue(to, hr.key, hr.data, lang);
       for (const n of hr.notify ?? []) {
         const target = businesses.getUserById(n.userId);

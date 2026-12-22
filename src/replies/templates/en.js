@@ -9,7 +9,8 @@ export default {
     const who = h.present(d.contactName)
       ? ` - ${d.contactName}${d.paymentMode === 'credit' ? ' (credit)' : ''}`
       : '';
-    return `Sale recorded: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${who}. Entry #${d.txnNo}.${balTail(d, h)}`;
+    const stock = h.stockLine(d.stock, 'en');
+    return `Sale recorded: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${h.rateText(d, 'en')}${who}. Entry #${d.txnNo}.${balTail(d, h)}${stock ? ` ${stock}` : ''}`;
   },
 
   purchase_recorded: (d, h) => {
@@ -17,7 +18,8 @@ export default {
     const who = h.present(d.contactName)
       ? ` - ${d.contactName}${d.paymentMode === 'credit' ? ' (credit)' : ''}`
       : '';
-    return `Purchase recorded: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${who}. Entry #${d.txnNo}.${balTail(d, h)}`;
+    const stock = h.stockLine(d.stock, 'en');
+    return `Purchase recorded: ${h.formatRs(d.amount)}${detail ? ` - ${detail}` : ''}${h.rateText(d, 'en')}${who}. Entry #${d.txnNo}.${balTail(d, h)}${stock ? ` ${stock}` : ''}`;
   },
 
   expense_recorded: (d, h) =>
@@ -82,6 +84,7 @@ export default {
       `Estimated profit: ${h.formatRs(d.net)}`,
       `Cash: ${h.formatRs(d.cashBalance)}`,
       `Entries: ${d.txnCount}`,
+      ...(d.lowStock?.length ? [`Low stock: ${d.lowStock.map((p) => `${p.item} (${h.qty(p.stock, p.unit, 'en')})`).join(', ')}`] : []),
     ].join('\n');
   },
 
@@ -106,6 +109,10 @@ export default {
       '- "Give Ali a task: deliver cement by tomorrow"',
       '- "today\'s sales" / "balance" / "Ahmed ka hisaab"',
       '- "the last entry is wrong"',
+      '- "sold 10 kg sugar at 180 per kg"',
+      '- "add 50 kg sugar to stock" / "how much sugar is left" / "stock list"',
+      '- "udhaar ki list" (who owes what)',
+      '- "my language is Saraiki" (reply language)',
     ].join('\n'),
 
   confirm_request: (d, h) => {
@@ -121,7 +128,7 @@ export default {
   nothing_to_confirm: () => 'Nothing is waiting for confirmation.',
 
   missing_info: (d, h) =>
-    `For ${h.intentLabel(d.intent, 'en')}, please tell me: ${(d.missing ?? []).map((f) => h.missingLabel(f, 'en')).join(', ')}. Please send the full sentence again.`,
+    `For ${h.intentLabel(d.intent, 'en')}${h.present(d.item) ? ` (${h.itemPhrase(d)})` : ''}, just tell me: ${h.missingFields(d).map((f) => h.missingLabel(f, 'en')).join(', ')}. Say "no" to cancel.`,
 
   not_found_contact: (d) => `No account found named "${d.name}".`,
 
@@ -150,6 +157,36 @@ export default {
     'Sorry, I cannot process voice notes right now: speech-to-text is not set up. Please send your message as text.',
 
   unsupported_message: () => 'Please send a voice note or a text message only.',
+
+  // ---- Assignment 3: inventory, prices, dues, language ----
+  stock_updated: (d, h) => {
+    const verb = { add: 'added', remove: 'removed', set: 'updated' }[d.mode] ?? 'updated';
+    const price = h.present(d.salePrice) ? ` Selling rate ${h.formatRs(d.salePrice)}${h.present(d.unit) ? ` per ${h.unitLabel(d.unit, 'en')}` : ''}.` : '';
+    return `Stock ${verb}: ${d.item}${d.mode === 'set' ? '' : ` ${h.qty(d.moved, d.unit, 'en')}`}. ${h.stockLine(d, 'en')}${price}`;
+  },
+  price_set: (d, h) => `Rate saved for ${d.item}: ${h.formatRs(d.price)}${h.present(d.unit) ? ` per ${h.unitLabel(d.unit, 'en')}` : ''}.`,
+  stock_item: (d, h) => {
+    const price = h.present(d.salePrice) ? ` Rate: ${h.formatRs(d.salePrice)}${h.present(d.unit) ? ` per ${h.unitLabel(d.unit, 'en')}` : ''}.` : '';
+    return `${h.stockLine(d, 'en')}${price}`;
+  },
+  stock_list: (d, h) => {
+    const items = d.items ?? [];
+    if (items.length === 0) return 'No stock recorded yet. Try: "add 50 kg sugar to stock".';
+    return ['Stock:', ...items.map((p) => `- ${p.item}: ${h.qty(p.stock, p.unit, 'en')}${p.low ? ' (low)' : ''}`)].join('\n');
+  },
+  not_found_item: (d) => `No stock recorded for "${d.item}".`,
+  dues_list: (d, h) => {
+    const r = d.receivable ?? [];
+    const p = d.payable ?? [];
+    if (!r.length && !p.length) return 'Nobody owes anything, and you owe nobody.';
+    const lines = [];
+    if (r.length) lines.push('Owed to you:', ...r.map((c) => `- ${c.name}: ${h.formatRs(c.balance)}`));
+    if (p.length) lines.push('You owe:', ...p.map((c) => `- ${c.name}: ${h.formatRs(c.balance)}`));
+    return lines.join('\n');
+  },
+  language_set: (d, h) => `Done. Replies will now be in ${h.languageName(d.language, 'en')}.`,
+  unit_mismatch: (d, h) =>
+    `${d.item} is kept in ${h.unitLabel(d.productUnit, 'en') || 'another unit'}, not ${h.unitLabel(d.unit, 'en') || 'that unit'}. Please say it again in ${h.unitLabel(d.productUnit, 'en')}.`,
 };
 
 function balTail(d, h) {

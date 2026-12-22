@@ -2,7 +2,9 @@
 
 **Live demo:** https://awaaz-hisaab.vercel.app (opens the WhatsApp simulator; data resets on restarts)
 
-Voice-driven business automation over WhatsApp. A shopkeeper sends a voice note or text in Urdu, Roman Urdu, Punjabi, Pashto, Sindhi or English ("aaj 5000 ki sale hui"). The backend transcribes it, understands the intent, writes it into a double-entry ledger, and replies in the sender's language. Owners can also assign tasks to staff and ask for daily summaries.
+Voice-driven business automation over WhatsApp. A shopkeeper sends a voice note or text in Urdu, Roman Urdu, Punjabi, Pashto, Sindhi, Saraiki, Balochi, Hindi or English ("aaj 10 kilo cheeni 180 rupay kilo bechi"). The backend transcribes it, understands the intent, writes it into a double-entry ledger, updates the stock, and replies in the sender's language, as text and as a voice note. If a detail is missing it asks for just that detail. Owners can also manage inventory, see who owes what, assign tasks to staff and ask for daily summaries.
+
+**Assignment 03** (inventory, clarifying questions, Saraiki/Balochi/Hindi, voice replies): see [`docs/ASSIGNMENT3.md`](docs/ASSIGNMENT3.md).
 
 It works with **no API keys at all**: every external service (WhatsApp, speech-to-text, Claude) has a mock, so you can demo and test everything offline. It can also run fully on free, self-hosted open-source tools (whisper.cpp and Ollama) on an 8 GB PC; see [Free / open-source mode](#free--open-source-mode-no-paid-apis). It can also be deployed to Vercel as a public demo; see [Deploy to Vercel](#deploy-to-vercel).
 
@@ -52,6 +54,17 @@ Send these one by one, using the default phone number. The first message registe
 6. `aaj ki sale batao` - daily summary. Also try `balance batao` and `Ahmed ka hisaab batao`.
 7. `aakhri entry hatao` - undo the last entry (asks for confirmation).
 
+Inventory and clarification (Assignment 03):
+
+8. `cheeni 50 kilo stock mein daalo` - adds 50 kg of sugar to stock.
+9. `Aaj 10 kilo cheeni 180 rupay kilo ke hisaab se bechi hai` - records a Rs 1,800 sale and reduces sugar to 40 kg.
+10. `cheeni kitni bachi hai` / `stock batao` - stock of one item, or the full list.
+11. `5 kilo chawal bechay` - the bot asks for the amount or rate; answer `200 rupay kilo`.
+12. `udhaar ki list batao` - who owes you, and whom you owe.
+13. `चीनी कितनी बची है` - Hindi works too; `meri zubaan Saraiki hai` sets the reply language.
+
+Tick "Speak replies" in the simulator to hear each reply.
+
 Open the dashboard to see transactions, contacts, tasks, the trial balance and the message log.
 
 ## Configuration (`.env`)
@@ -74,6 +87,9 @@ Everything is optional. Blank values select the mock providers.
 | `OLLAMA_KEEP_ALIVE` | How long Ollama keeps the model in memory after the last message (default `10m`) |
 | `META_*` | WhatsApp Cloud API credentials (see below) |
 | `CONFIRM_AMOUNT_THRESHOLD` | Amounts at or above this (default 50,000) need a "haan" first |
+| `TTS_PROVIDER` | Voice replies: `openai` (default when `OPENAI_API_KEY` is a real OpenAI key), `browser` (simulator speaks with the browser's voices) or `none` |
+| `TTS_MODEL`, `TTS_VOICE`, `TTS_API_KEY`, `TTS_BASE_URL` | OpenAI TTS settings (default `gpt-4o-mini-tts`, `alloy`, the OpenAI key, `https://api.openai.com/v1`) |
+| `VOICE_REPLIES` | `auto` (voice note in, voice note back), `always` or `never` |
 
 See `.env.example` for the full list.
 
@@ -232,6 +248,9 @@ When `META_APP_SECRET` is set, every webhook call must carry a valid `X-Hub-Sign
 
 - No Twilio path: WhatsApp goes through the Meta Cloud API only.
 - Contacts written in Latin and Urdu script are separate (`Ahmed` and `احمد` are two contacts).
-- The rules parser covers Urdu and Roman Urdu well. Pashto, Sindhi and Punjabi mainly rely on Claude (set `ANTHROPIC_API_KEY`) or a larger Ollama model.
+- The rules parser covers Urdu and Roman Urdu well. Pashto, Sindhi, Punjabi, Saraiki and Balochi mainly rely on Claude (set `ANTHROPIC_API_KEY`) or a larger Ollama model.
+- Saraiki and Balochi reply texts are short phrase sets with Urdu fallback; a native speaker should review them. Speech-to-text cannot reliably tell these languages from Urdu, so users can say "meri zubaan Saraiki hai" once.
+- Stock is allowed to go below zero (with a warning) so a shop can start using the bot without counting stock first.
+- Undo reverses ledger entries (and their stock moves); a pure stock change is corrected with another stock command.
 - Profit is a cash-basis estimate (sales - purchases - expenses), with no inventory costing.
 - Single process with SQLite: fine for a demo or a small shop, not for horizontal scaling. On Vercel the database is temporary (see Deploy to Vercel).
