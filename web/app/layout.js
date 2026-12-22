@@ -1,9 +1,12 @@
 import './globals.css';
 import Link from 'next/link';
+import { connection } from 'next/server';
 
 export const metadata = { title: 'Awaaz Hisaab', description: 'Voice bookkeeping over WhatsApp: chat simulator and owner dashboard' };
 
-export default function RootLayout({ children }) {
+// Rendered per request so Next.js can put the CSP nonce from proxy.js on its scripts.
+export default async function RootLayout({ children }) {
+  await connection();
   return (
     <html lang="en">
       <body>
