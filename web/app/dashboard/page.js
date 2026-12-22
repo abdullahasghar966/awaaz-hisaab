@@ -1,16 +1,15 @@
-import { backendJson, dashboardBusinessId } from '@/lib/backend';
+import { redirect } from 'next/navigation';
+import { getSession } from '@/lib/auth';
+import { getSummary } from '@/lib/dal';
 import StockPanel from './StockPanel';
 import MessageLog from './MessageLog';
-
-export const dynamic = 'force-dynamic';
 
 const rs = (n) => `Rs ${new Intl.NumberFormat('en-IN').format(n ?? 0)}`;
 
 export default async function Dashboard() {
-  const token = process.env.ADMIN_TOKEN;
-  const id = await dashboardBusinessId(token);
-  const summary = id ? (await backendJson(`/api/admin/businesses/${id}/summary?period=today`, { token })).data : null;
-  const s = summary?.summary;
+  // Checked here as well as in proxy.js: a proxy bypass (CVE-2025-29927) or a matcher mistake must not expose data.
+  if (!(await getSession())) redirect('/login');
+  const s = await getSummary();
   return (
     <>
       <div className="row">
@@ -21,8 +20,8 @@ export default async function Dashboard() {
         <div className="card stats">
           <div className="stat"><span className="muted">Sales today</span><b>{rs(s.sales)}</b></div>
           <div className="stat"><span className="muted">Expenses</span><b>{rs(s.expenses)}</b></div>
-          <div className="stat"><span className="muted">Cash</span><b>{rs(summary.balances.cash)}</b></div>
-          <div className="stat"><span className="muted">Owed to you</span><b>{rs(summary.balances.receivables)}</b></div>
+          <div className="stat"><span className="muted">Cash</span><b>{rs(s.cash)}</b></div>
+          <div className="stat"><span className="muted">Owed to you</span><b>{rs(s.receivables)}</b></div>
         </div>
       ) : <p className="muted">No business yet. Send a message from the Chat page first.</p>}
       <StockPanel />

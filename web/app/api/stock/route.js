@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server';
-import { backendJson, dashboardBusinessId } from '@/lib/backend';
+import { requireSession } from '@/lib/auth';
+import { getStock } from '@/lib/dal';
 
-// BASELINE (insecure): "only the dashboard calls this, and the dashboard is protected by proxy.js".
 export async function GET() {
-  const token = process.env.ADMIN_TOKEN;
-  const id = await dashboardBusinessId(token);
-  if (!id) return NextResponse.json({ products: [], movements: [] });
-  const r = await backendJson(`/api/admin/businesses/${id}/inventory`, { token });
-  return NextResponse.json(r.data, { status: r.status });
+  const { denied } = await requireSession();
+  if (denied) return denied;
+  return NextResponse.json({ products: await getStock() });
 }

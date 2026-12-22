@@ -24,3 +24,4 @@ td.num, th.num { text-align: right; }
 .error { color: #ff7b72; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .stat b { display: block; font-size: 20px; }
+td.msg-body { overflow-wrap: anywhere; }

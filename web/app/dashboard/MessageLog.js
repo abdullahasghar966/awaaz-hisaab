@@ -1,11 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
 
-// BASELINE (insecure): the backend admin token is shipped to the browser, and message text is rendered as HTML.
+// Message text is user input (WhatsApp messages), so it is rendered as text: React escapes it.
 export default function MessageLog() {
   const [rows, setRows] = useState([]);
   async function load() {
-    const res = await fetch('/api/messages', { headers: { 'x-admin-token': process.env.NEXT_PUBLIC_ADMIN_TOKEN } });
+    const res = await fetch('/api/messages');
     setRows(res.ok ? await res.json() : []);
   }
   useEffect(() => { load(); }, []);
@@ -19,7 +19,7 @@ export default function MessageLog() {
             <tr key={m.id}>
               <td>{m.direction}</td>
               <td>{m.phone}</td>
-              <td dangerouslySetInnerHTML={{ __html: String(m.body ?? m.transcript ?? '').replace(/\n/g, '<br>') }} />
+              <td className="msg-body">{m.body}</td>
               <td>{m.intent ?? ''}</td>
             </tr>
           ))}

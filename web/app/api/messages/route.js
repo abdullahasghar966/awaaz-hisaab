@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { backendJson, dashboardBusinessId } from '@/lib/backend';
+import { requireSession } from '@/lib/auth';
+import { getMessages } from '@/lib/dal';
 
-// BASELINE (insecure): the browser sends the backend admin token (NEXT_PUBLIC_ADMIN_TOKEN) and we pass it on.
-export async function GET(request) {
-  const token = request.headers.get('x-admin-token');
-  const id = await dashboardBusinessId(token);
-  const r = await backendJson(`/api/admin/messages?limit=30${id ? `&businessId=${id}` : ''}`, { token });
-  return NextResponse.json(r.data, { status: r.status });
+// The browser sends only its httpOnly session cookie; the backend token never leaves the server.
+export async function GET() {
+  const { denied } = await requireSession();
+  if (denied) return denied;
+  return NextResponse.json(await getMessages());
 }
