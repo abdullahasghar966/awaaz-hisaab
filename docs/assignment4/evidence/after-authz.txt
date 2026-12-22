@@ -1,0 +1,8 @@
+$ curl -s -i http://localhost:3001/api/stock | grep -E '^HTTP|^\{'
+HTTP/1.1 401 Unauthorized
+{"error":"Unauthorized"}
+
+$ curl -s -i http://localhost:3001/api/messages | grep -E '^HTTP|^\{'
+HTTP/1.1 401 Unauthorized
+{"error":"Unauthorized"}
+

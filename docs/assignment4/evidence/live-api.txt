@@ -1,0 +1,12 @@
+$ curl -s -w '\nHTTP %{http_code}\n' https://awaaz-hisaab-web.vercel.app/api/stock
+{"error":"Unauthorized"}
+HTTP 401
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST https://awaaz-hisaab-web.vercel.app/api/chat -H 'Content-Type: application/json' -d '{"from":"abc","text":"","messageId":"x"}'
+{"error":"Invalid input","issues":[{"field":"from","message":"Pakistani mobile number in the form 923XXXXXXXXX"},{"field":"text","message":"Message is empty"},{"field":"(body)","message":"Unrecognized key: \"messageId\""}]}
+HTTP 400
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST https://awaaz-hisaab-web.vercel.app/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"cheeni kitni bachi hai"}'
+{"intent":"stock_query","replies":[{"key":"welcome","text":"Assalam o Alaikum Malik! Aap ka hisaab-kitaab ab isi WhatsApp number par hai. Voice note ya message bhejein, jaise \"aaj 5000 ki sale hui\". Madad ke liye \"help\" bhejein."},{"key":"not_found_item","text":"\"cheeni\" ka koi stock darj nahi."}]}
+HTTP 200
+

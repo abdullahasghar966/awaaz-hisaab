@@ -1,0 +1,12 @@
+$ cd web && npm audit
+found 0 vulnerabilities
+
+$ npm audit   # backend (repository root)
+found 0 vulnerabilities
+
+$ npm ls next react react-dom --depth=0  # web
+awaaz-hisaab-web@1.0.0 D:\FA23-BCS-7A\Advance Web Technologies\Voice Driven Business Automation Web App\web
++-- next@16.5.3
++-- react-dom@19.3.1
+`-- react@19.3.1
+

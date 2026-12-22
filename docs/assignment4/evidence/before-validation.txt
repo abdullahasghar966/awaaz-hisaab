@@ -1,0 +1,14 @@
+$ curl -s -o /dev/null -w 'HTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"aaa...(3000 characters)"}'
+HTTP 200
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"aaj 100 ki sale hui","messageId":"replay-1"}' | tail -c 160
+4567","text":"Sale darj ho gayi: Rs 100. Entry #4.","key":"sale_recorded","lang":"roman-ur","speak":"Sale darj ho gayi: 100 rupay. Entry number 4."}]}
+HTTP 200
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"aaj 100 ki sale hui","messageId":"replay-1"}'
+{"status":"duplicate","intent":null,"transcript":null,"language":null,"replies":[]}
+HTTP 200
+
+$ curl -s -o /dev/null -w 'HTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d 'not json'
+HTTP 500
+

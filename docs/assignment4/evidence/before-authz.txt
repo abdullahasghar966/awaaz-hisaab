@@ -1,0 +1,4 @@
+$ curl -s -i http://localhost:3001/api/stock | grep -E '^HTTP|^content-type' ; curl -s http://localhost:3001/api/stock | head -c 200
+HTTP/1.1 200 OK
+content-type: application/json
+{"products":[{"id":2,"businessId":1,"name":"Cement","itemKey":"cement","unit":"bori","stock":20,"salePrice":null,"costPrice":1200,"lowStockQty":null,"low":false,"createdAt":"2026-12-22T04:16:19.624Z",

@@ -1,0 +1,8 @@
+# Backend deployment: the Next.js front end in web/ is its own Vercel project.
+web
+data
+docs/assignment4
+node_modules
+.env
+.env.local
+test

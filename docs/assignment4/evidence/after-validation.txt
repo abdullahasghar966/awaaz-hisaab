@@ -1,0 +1,20 @@
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"aaa...(3000 characters)"}'
+{"error":"Invalid input","issues":[{"field":"text","message":"Message is longer than 500 characters"}]}
+HTTP 400
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"aaj 100 ki sale hui","messageId":"replay-1"}'
+{"error":"Invalid input","issues":[{"field":"(body)","message":"Unrecognized key: \"messageId\""}]}
+HTTP 400
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"abc","text":""}'
+{"error":"Invalid input","issues":[{"field":"from","message":"Pakistani mobile number in the form 923XXXXXXXXX"},{"field":"text","message":"Message is empty"}]}
+HTTP 400
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d 'not json'
+{"error":"Body must be JSON"}
+HTTP 400
+
+$ curl -s -w '\nHTTP %{http_code}\n' -X POST http://localhost:3001/api/chat -H 'Content-Type: application/json' -d '{"from":"923001234567","text":"aaj 100 ki sale hui"}'
+{"intent":"record_sale","replies":[{"key":"sale_recorded","text":"Sale darj ho gayi: Rs 100. Entry #5."}]}
+HTTP 200
+
